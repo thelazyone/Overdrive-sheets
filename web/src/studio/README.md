@@ -12,8 +12,7 @@ database, external font request, or separate hosting registration is needed.
   mask the chosen text color, including black symbols in print mode.
 - Orbitron variable (400–900) is bundled under `fonts/` with its OFL license, downloaded from
   Google Fonts. Titillium Web Regular/Bold reuse the repository-root font files.
-- Color and printer-friendly palettes retain independent edits. Print mode does
-  not recolor uploaded images. Open omits every text label and the barcode.
+- Color and printer-friendly palettes retain independent edits. Printer-Friendly mode omits artwork while retaining trait symbols. Open omits every text label and the barcode.
 - Local storage autosaves the draft. Large images can exceed browser storage;
   the save-status text reports failures. Save design exports all layouts and
   embedded artwork as JSON. Open design validates version, fields and image types.
@@ -149,3 +148,91 @@ black or white text is chosen by contrast. Its artwork is separate from Characte
 | Top-left continuation | Yes | Yes | Yes | Yes | No |
 
 Open exposes only its background and frame-detail palette colours. Controls applicable to a layout remain visible when their content is empty or their related feature is temporarily disabled. Printer-friendly rendering still overrides body panel colours to white and black.
+
+
+### Console & systems
+
+Console is a layout in the same Studio and a tab under the desktop Style Builder.
+The console previews the first modular slot in each column fitted by default, leaving
+the lower-left Utility empty on Pirate Scoop. System typography,
+rails, position markers, costs, damage symbols and barcodes share one renderer for
+fixed systems, fitted slot previews and loose tiles. Select a catalog hull and sample
+system below the fitted-slots checkbox; Default systems uses each top slot's
+selected/default first option. Selecting a sample applies it to those three slots and does
+not edit the roster or author a loadout. The canonical ship presets remain read-only.
+
+Console settings are saved in Studio JSON/local drafts and in desktop documents as
+`consoleStyle`; older files receive defaults. Console output is A5 landscape; Systems
+output is a 210 × 38 mm comparison strip. SVG and PNG export both files; print includes
+both layouts as separate pages. There is no export-layout selector or extra preview strip. Standard
+tile and engine sizes derive from the existing sheet geometry. Shield and reactor
+mask outlines reuse the physical builder geometry. Text overflow produces warnings.
+The existing console builder and its print jobs retain their original style; this
+is the new style-authoring view, not a replacement fleet/loadout editor.
+
+Validate with `npm run build`, `npm run desktop:build`, `npm run test:studio`,
+`npm run test:decks`, and `npx tsx scripts/test-console-studio.ts`.
+
+System style defaults now derive from the Guild Attaché card preset's 1000-unit
+hierarchy at tile scale: title/body, medium position labels, mini text, line weight,
+cross size and clearance. Existing non-default size edits survive migration. Position
+labels knock out and overlap their side/bottom rail like the Character card ID.
+Console rails use the text palette (white in colour mode, dark in print mode).
+Empty-slot line extension controls how far the two rail ends enter unfilled targets;
+occupied tiles never receive this extension. Cross and mini-text sizes remain editable.
+
+Correction: the extension control applies to thick vertical positional bars, above
+and below the tile at its left/centre/right marker. Bars and thin rails use Light
+detail, not Text white. Empty bars extend inward from both edges, capped to retain
+a 2 mm central gap; occupied tiles expose only the outside connection. Thin rails
+no longer extend into empty targets. Frame defaults match the 88 mm Guild Attaché
+card physically: 0.264 mm stroke, 0.792 mm cross half-arm, 0.616 mm clearance.
+Older untouched frame defaults migrate; custom frame values remain editable.
+
+Physical-size correction: all system type roles now use the same 88/1000 mm unit
+as the Guild Attaché card, including title (4.752 mm), body (3.168 mm), ID label
+(2.288 mm) and mini text (0.44 mm). No automatic title shrinking; insufficient
+space is reported. Existing console drafts migrate once to this physical baseline.
+
+Console framework: light-detail vertical dividers separate reactor/content/characters;
+horizontal rails separate header/content/cargo. Reactor-side intersections omit the
+left arm (right-facing T). Reactor and cargo panel backgrounds are transparent to
+the console background. The Overdrive title L is mirrored onto the right divider,
+with normal readable text, ship class in the light band and size underneath. Class
+band height is editable independently of the physical type sizes. Long title/class
+content warns rather than shrinking.
+
+Shield-track and reactor silhouettes retain Light-detail outlines at the shared physical stroke width. The taller class band contains both class and a smaller Size label (1.232 mm by default), with an independent size-label control.
+
+Boarding, characters and cargo use black-on-white edge bands. Characters is centered between header/cargo rails. Reactor text uses the position-label size and masks its outline. System titles and ship class share the same size control. The compact class band defaults to 5.28 mm with a 1.584 mm Size label.
+
+Requisite costs repeat one circle/square per energy/crew, without numeric labels. Both shapes use double the shared rail stroke and four inward arrowheads. The first action overlaps the top rail with background clearance; later actions use their own separator rails.
+
+System titles sit above the top rail with a text knockout. The bottom rail and bottom crosses are removed, while bottom position/damage details remain. Side-rail insets migrate to half their previous distance. Console columns use equal gaps between each other and both vertical frame dividers; Boarding follows the first column center.
+
+Slot targets have no dashed border. Labels are centered by ink bounds; Utility uses a compact light-gray backing with black text. Column bars and thin rails continue through inter-system gaps to page/bleed edges behind the tiles. Small boundary overlaps prevent hairline seams; empty-slot bar extension still controls the exposed inward ends.
+
+Correction: only vertical system bars/rails continue between systems, bounded by the console header and cargo frame rails. Horizontal system rails stay within each tile.
+
+Outer system side rails now align exactly with the former reactor and characters divider positions; separate vertical frame paths are removed. Tile widths stay fixed while space is redistributed between columns. Thick bar ends clear the frame crosses, Quarters on the left, and the class band on the upper right.
+
+Edge labels share a 2.5 mm page-side text clearance, with four additional card units of inner padding. Their two exposed corners and both ends of gray column bars use matching 45-degree chamfers. Bar end clearance is increased by 1 mm, and the console title upright gains eight card units of thickness.
+
+Console left divider shifts to 29 mm, with columns/Boarding/cargo redistributed. System barcodes are removed. Engine speed/turn entries use large rounded squares at the existing sheet-builder physical dimensions. System content sits on a Dark-detail panel, inset from the frame and with padding below its content.
+
+Position words and adjacent microtext are removed. Dark content panels have asymmetric side clearance (3/1.2 mm left-column, mirrored on right; 1.8/1.8 mm centre) and an additional 1 mm inner text margin. Engine squares center within the panel; body wrapping uses the reduced content width without shrinking type.
+
+Dark panel bounds are fixed by standard/engine tile height, with a 1.2 mm bottom inset. Footer damage symbols render above the panel. Side margins reclaim removed label space (0.6 mm free side, marker width + 0.5 mm on the bar side; center 0.8 mm both sides), retaining 1 mm internal padding. Content overflow is reported against this fixed area.
+
+Panel lower inset corrected to 3.5 mm, leaving 0.5 mm above bottom position bars. Content starts 0.3 mm higher to retain Flak Battery bottom padding without changing text sizes.
+
+Engine style: empty 8 × 8 mm squares, rotation then speed below each, outside the gray panel. Speed is an accent-filled range arrow followed by a separate chevron with a >-shaped cutout. Engine gray panel uses the display label Change Configuration; canonical ship actions and costs are unchanged.
+
+Engine rotation and speed share a centered row below each empty square; configuration widths determine square spacing. Shooting groups center inside their content panel, including the arc. Shooting range and movement share the same type size and symbol height; damage retains its larger type and square.
+
+Engine gray Change Configuration panel is above the driving controls. Damage types occupy a reserved right-hand column inside gray panels. Free-side and top margins are both 1.2 mm, with 0.7 mm clearance beyond side markers. All type sizes remain unchanged.
+
+Low Color uses the printer-friendly palette and artwork-free layout. Console crew
+and energy requisites and shield recharge symbols retain their full-color coding.
+Printer-Friendly stays monochrome. Both economical modes share print-palette edits;
+light-gray console bands/tabs use white lettering (default gray #606060).

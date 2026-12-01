@@ -1,5 +1,6 @@
 # Custom adds:
 /systems/
+/web/release/
 *.jpg
 !/web/src/studio/images/gunship_exploration.jpg
 !/web/src/studio/images/minefield_vertical.jpg

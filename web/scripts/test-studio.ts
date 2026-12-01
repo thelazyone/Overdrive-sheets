@@ -2,12 +2,16 @@ import referenceDesign from './fixtures/studio-reference.json';
 import preset from '../src/studio/preset';
 import assert from 'node:assert/strict';
 import { designSchema, dimensions, formats, layouts, newDesign as presetDesign, defaultParameters } from '../src/studio/model';
-import { renderCard, wrapBody, wrapText, titleFingerprint, contrastText, type Measure } from '../src/studio/render';
+import { renderCard, wrapBody, wrapText, titleFingerprint, contrastText, escapeXML, type Measure } from '../src/studio/render';
 
 // Keep geometry regressions on a fixed reference while product defaults can change.
 const newDesign = () => designSchema.parse(referenceDesign);
 const measure: Measure = (text, size) => [...text].length * size * 0.5;
 const assets = { icons: {}, css: '' };
+assert.equal(escapeXML('Capital\u0003Ship & Mine\nnext'), 'Capital Ship &amp; Mine\nnext');
+const pasted = newDesign();
+pasted.content.character.body = 'Capital\u0003Ship\u000bTest';
+assert.doesNotMatch(renderCard(pasted, assets, measure).svg, /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/);
 const d = newDesign();
 assert.deepEqual(dimensions(d), { width: 88, height: 63, rounded: true });
 d.orientation = 'portrait';
@@ -77,20 +81,21 @@ for (const layout of ['character', 'overdrive'] as const) {
 }
 assert.ok(!renderCard({ ...newDesign(), layout: 'objective' }, assets, measure).svg.includes('data-frame-divider'), 'Objective has no horizontal image/effect divider');
 
-assert.equal((headerCard.svg.match(/data-symbol-cut=/g) || []).length, 3, 'L contains exactly three diagonal cutouts');
+assert.equal((headerCard.svg.match(/data-symbol-piece=/g) || []).length, 4, 'Four white pieces leave three diagonal cutouts');
 const metricMeasure: Measure = Object.assign(measure, { ink: (text: string, size: number) => ({ ascent: size * 0.72, descent: 0, width: size * 0.12 }) });
 const measuredHeader = renderCard(headerDesign, assets, metricMeasure).svg;
 assert.ok(measuredHeader.includes('data-title-symbol="true"'));
 assert.ok(!renderCard({ ...headerDesign, layout: 'open' }, assets, metricMeasure).svg.includes('data-title-symbol'));
 
 const headerBaseline = Number(measuredHeader.match(/<text x="[^"]+" y="([^"]+)"[^>]*>GUILD ATTACHÉ<\/text>/)![1]);
-const symbolTop = Number(measuredHeader.match(/data-title-symbol="true"><path d="M[^ ]+ ([^H]+)H/)![1]);
+const symbolTop = Number(measuredHeader.match(/data-symbol-top="([^"]+)"/)![1]);
 assert.ok(Math.abs(symbolTop - (headerBaseline - headerDesign.parameters.titleSize * 0.72)) < 1e-8, 'Upright aligns with O ink top');
-const cuts = [...measuredHeader.matchAll(/data-symbol-cut="\d" d="M([^ ]+) ([^h]+)h([^l]+)l([^ ]+) ([^h]+)h/g)].map(m => m.slice(1).map(Number));
-assert.equal(cuts.length, 3);
-assert.ok(Math.abs(cuts[0][2] - headerDesign.parameters.barThickness) < 1e-8, 'Cut width follows its independent slider');
-assert.ok(Math.abs(-cuts[0][3] / cuts[0][4] - Math.tan(Math.PI / 6)) < 1e-8, 'Cuts are 30 degrees from vertical');
-assert.ok(Math.abs(cuts[1][0] - cuts[0][0] - cuts[0][2] * 2.25) < 1e-8, 'White interval is 125 percent of cut width');
+const cutWidth = Number(measuredHeader.match(/data-cut-width="([^"]+)"/)![1]);
+const cutPitch = Number(measuredHeader.match(/data-cut-pitch="([^"]+)"/)![1]);
+assert.equal(cutWidth, headerDesign.parameters.barThickness);
+assert.equal(cutPitch, cutWidth*2.25);
+assert.equal((measuredHeader.match(/data-symbol-piece=/g) || []).length, 4);
+
 
 const headerText = (svg: string) => svg.match(/<text x="[^"]+" y="[^"]+"[^>]*>GUILD ATTACHÉ<\/text>/)![0];
 const crossChange = newDesign();
@@ -122,7 +127,7 @@ const fixedBefore = renderCard(fixedSymbol, assets, measure).svg;
 fixedSymbol.parameters.symbolX = 80;
 assert.equal(renderCard(fixedSymbol, assets, measure).svg, fixedBefore, 'Legacy horizontal offset cannot shift the symbol off the rail');
 fixedSymbol.parameters.barThickness = 12;
-assert.ok(renderCard(fixedSymbol, assets, measure).svg.match(/data-symbol-cut="0" d="[^"]+h12l/), 'Bar thickness changes the cut geometry');
+assert.ok(renderCard(fixedSymbol, assets, measure).svg.includes('data-cut-width="12"'), 'Bar thickness changes the cut geometry');
 fixedSymbol.parameters.subtitleSize = 30;
 assert.ok(renderCard(fixedSymbol, assets, measure).svg.match(/font-size="30"[^>]*>CHARACTER</), 'Subtitle size is independently adjustable');
 
@@ -150,7 +155,7 @@ const editableDecoration = newDesign();
 editableDecoration.content.character.leftDecoration = 'Custom <identity> & terms';
 const editedStrip = renderCard(editableDecoration, assets, measure).svg;
 assert.ok(editedStrip.includes('CUSTOM &lt;IDENTITY&gt; &amp; TERMS'), 'Decoration copy renders uppercase and XML escaped');
-assert.ok(editedStrip.includes('data-decoration-box="0" rx="4"'), 'Decoration boxes have rounded corners');
+assert.equal(Number(editedStrip.match(/data-decoration-box="0" rx="([^"]+)"/)![1]), editableDecoration.console.cornerRadius*1000/88, 'Decoration radius uses physical millimeters');
 assert.ok(editedStrip.indexOf('data-decoration-box="0"') > editedStrip.indexOf('data-frame-divider'), 'Boxes render above the cross and its clearance');
 const decorationBox = editedStrip.match(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]*data-decoration-box="1"/)!;
 const dividerY = +editedStrip.match(/data-frame-divider="true"><path d="M[^ ]+ ([^L]+)L/)![1];
@@ -170,7 +175,7 @@ assert.ok(rightSVG.includes('>03</text>') && rightSVG.includes('>42</text>'));
 assert.ok(+decorationBox[4] > +decorationBox[3], 'Left badges are taller than they are wide');
 rightDesign.parameters.symbolUprightExtra = 20;
 const thickL = renderCard(rightDesign, assets, measure).svg;
-assert.ok(thickL.includes(`H${rightDesign.parameters.inset + rightDesign.parameters.symbolWidth + 20}V`), 'Upright width increases independently');
+assert.ok(thickL.includes(`data-symbol-elbow="${rightDesign.parameters.inset + rightDesign.parameters.symbolWidth + 20}"`), 'Upright width increases independently');
 rightDesign.parameters.traitSize = 60;
 rightDesign.parameters.traitSpacing = 20;
 const traitSVG = renderCard(rightDesign, assets, measure).svg;
@@ -178,7 +183,7 @@ const traitImages = [...traitSVG.matchAll(/data-trait="[^"]+" x="([^"]+)" y="[^"
 assert.equal(+traitImages[0][3], 60);
 assert.ok(Math.abs(+traitImages[1][1] - +traitImages[0][1] - +traitImages[0][2] - 20) < 1e-8, 'Spacing is between visible trait edges');
 const lastTrait = traitImages[traitImages.length - 1];
-assert.equal(+lastTrait[1] + +lastTrait[2], 1000 - rightDesign.parameters.inset - rightDesign.parameters.line / 2 - 6);
+assert.equal(+lastTrait[1] + +lastTrait[2], 1000 - rightDesign.parameters.inset - rightDesign.console.line / .088 / 2 - 6);
 
 
 const bottomDesign = newDesign();
@@ -260,7 +265,7 @@ const boldMiniSVG = renderCard(boldMini, assets, measure).svg;
 assert.ok(boldMiniSVG.match(/data-decoration-column="0"[^>]*font-weight="600"/));
 for (const name of ['top', 'bottom']) {
   const bar = boldMiniSVG.match(new RegExp(`data-edge-barcode="${name}"[^>]*><rect x="([^"]+)"[^>]* width="([^"]+)"[^>]* fill="([^"]+)"`))!;
-  assert.equal(+bar[1], boldMini.parameters.inset + boldMini.parameters.line / 2 + 3);
+  assert.equal(+bar[1], boldMini.parameters.inset + boldMini.console.line / .088 / 2 + 3);
   assert.equal(+bar[2], 2, 'Short barcode modules have thicker two-unit bars');
   assert.equal(bar[3], boldMini.palettes.color.dark);
 }
@@ -330,7 +335,7 @@ assert.equal((continuation.match(/<path/g) || []).length, 1, 'Continuation adds 
 assert.equal(presetDesign().parameters.leftDecorationWidth, 42);
 const alignedCode = newDesign();
 const alignedX = +getCodePosition(renderCard(alignedCode, assets, measure).svg).split(' ')[0];
-assert.equal(alignedX, alignedCode.parameters.inset - alignedCode.parameters.line / 2, 'Underscore ink aligns to left edge of rail stroke');
+assert.equal(alignedX, alignedCode.parameters.inset - alignedCode.console.line / .088 / 2, 'Underscore ink aligns to left edge of rail stroke');
 
 const objectiveDesign = newDesign(); objectiveDesign.layout = 'objective';
 let objectiveSVG = renderCard(objectiveDesign, assets, measure).svg;
@@ -445,7 +450,7 @@ const rpaBounds = overdriveRail.match(/data-rpa-logo="true" x="([^"]+)" y="([^"]
 assert.equal(+rpaBounds[1] - +knockout[1], overdriveUpdated.parameters.crossGap, 'RPA clearance matches cross spacing');
 const odDimensions = dimensions(overdriveUpdated);
 const odWidth = 1000 * odDimensions.width / Math.max(odDimensions.width, odDimensions.height);
-assert.ok(Math.abs(+knockout[1] + +knockout[3] - (odWidth - overdriveUpdated.parameters.inset - overdriveUpdated.parameters.line / 2)) < 1e-8, 'Barcode knockout stops before vertical junction stroke');
+assert.ok(Math.abs(+knockout[1] + +knockout[3] - (odWidth - overdriveUpdated.parameters.inset - overdriveUpdated.console.line / .088 / 2)) < 1e-8, 'Barcode knockout stops before vertical junction stroke');
 assert.equal(presetDesign().parameters.overdriveDecorationWidth, 110);
 
 const vesselDesign = presetDesign(); vesselDesign.layout = 'vessel';
@@ -467,9 +472,19 @@ assert.ok(darkLineSVG.includes('feFuncA type="identity"'));
 assert.ok(darkLineSVG.includes('filter="url(#card-linework-invert)"'));
 lineVessel.mode = 'print';
 assert.ok(!renderCard(lineVessel, assets, measure).svg.includes('linework-invert'));
+assert.ok(!renderCard(lineVessel, assets, measure).svg.includes('data-image-frame'));
+lineVessel.mode = 'color';
 lineVessel.content.vessel.artwork = 'data:image/jpeg;base64,AAAA';
 assert.ok(renderCard(lineVessel, assets, measure).svg.includes('xMidYMid slice'));
 
+const zoomedVessel = presetDesign(); zoomedVessel.layout = 'vessel';
+zoomedVessel.content.vessel.artwork = 'data:image/png;base64,AAAA';
+assert.equal(zoomedVessel.content.vessel.imageZoom, 100);
+for (const zoom of [50, 200]) {
+  zoomedVessel.content.vessel.imageZoom = zoom;
+  assert.ok(renderCard(zoomedVessel, assets, measure).svg.includes(`scale(${zoom / 100})`));
+  assert.equal(designSchema.parse(JSON.parse(JSON.stringify(zoomedVessel))).content.vessel.imageZoom, zoom);
+}
 const heavyMini = presetDesign(); heavyMini.parameters.decorationTextWeight = 1000;
 assert.ok(designSchema.safeParse(heavyMini).success);
 assert.ok(renderCard(heavyMini, assets, measure).svg.includes('stroke-width="0.3" stroke-linejoin="round" paint-order="stroke fill"'));
@@ -477,10 +492,44 @@ assert.equal(presetDesign().parameters.decorationTextWeight, 700);
 
 const vesselStats = presetDesign(); vesselStats.layout = 'vessel';
 const vesselStatsSVG = renderCard(vesselStats, assets, measure).svg;
-assert.ok(vesselStatsSVG.includes('2–5'));
-assert.ok(vesselStatsSVG.replace(/<[^>]*>/g, '').includes('2 | 0–2'));
+assert.ok(vesselStatsSVG.includes('2 – 5'));
+assert.ok(vesselStatsSVG.includes('data-vessel-movement="true"'));
+assert.ok(vesselStatsSVG.includes('data-vessel-attack="true"'));
+assert.ok(vesselStatsSVG.includes('0–2'));
 assert.ok(vesselStatsSVG.includes('Anti-Light'));
 assert.ok(!vesselStatsSVG.includes('Write the vessel rules here.'));
 vesselStats.content.vessel.movementMax = 7;
-assert.ok(renderCard(vesselStats, assets, measure).svg.includes('2–7'));
+assert.ok(renderCard(vesselStats, assets, measure).svg.includes('2 – 7'));
 assert.equal(designSchema.parse(JSON.parse(JSON.stringify(vesselStats))).content.vessel.movementMax, 7);
+
+// Officers stay in the character layout, with CMD replacing the RPA logo and barcode.
+const officer = newDesign();
+officer.layout = 'character';
+officer.content.character.officer = true;
+officer.content.character.command = 4;
+for (const mode of ['color', 'print'] as const) for (const barcode of [true, false]) {
+  officer.mode = mode; officer.parameters.barcode = barcode;
+  const svg = renderCard(officer, assets, measure).svg;
+  assert.ok(svg.includes('data-officer-command="4"'));
+  assert.ok(svg.includes('>OFFICER</text>'));
+  assert.ok(!svg.includes('data-rpa-logo'));
+  assert.ok(!/NaN|Infinity/.test(svg));
+  assert.ok(svg.includes('>CMD</text>'));
+  assert.ok(!svg.includes('data-title-barcode'));
+  assert.equal(svg.includes('data-short-hash'), barcode);
+}
+const oldContent = { ...officer.content.character } as Record<string, unknown>;
+delete oldContent.officer; delete oldContent.command;
+const oldDesign = designSchema.parse({ ...officer, content: { ...officer.content, character: oldContent } });
+assert.equal(oldDesign.content.character.officer, false);
+assert.equal(oldDesign.content.character.command, 1);
+
+for (const format of ['poker', 'tarot'] as const) {
+  const shared = newDesign(); shared.format = format; shared.console.line = .3; shared.console.cornerRadius = .5;
+  const rendered = renderCard(shared, assets, measure);
+  const size = dimensions(shared), unit = Math.max(size.width,size.height)/1000;
+  const stroke = Number(rendered.svg.match(/stroke-width="([^"]+)"/)![1]);
+  assert.ok(Math.abs(stroke*unit-.3)<1e-8, 'Global line thickness stays constant across printed card formats');
+  const badgeRadius = Number(rendered.svg.match(/data-decoration-box="0" rx="([^"]+)"/)![1]);
+  assert.ok(Math.abs(badgeRadius*unit-.5)<1e-8, 'Shared rounding stays constant across printed card formats');
+}

@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { createRoot, createSignal } from 'solid-js';
+import { debounced } from '../src/studio/debounced';
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const state = createRoot(dispose => {
+  const [input, setInput] = createSignal('initial');
+  return { input, setInput, output: debounced(input, 40), dispose };
+});
+state.setInput('a');
+await wait(25);
+state.setInput('ab');
+await wait(25);
+assert.equal(state.input(), 'ab');
+assert.equal(state.output(), 'initial', 'A new character cancels the previous pending refresh');
+await wait(30);
+assert.equal(state.output(), 'ab', 'Only the latest value is published after inactivity');
+state.setInput('discarded');
+state.dispose();
+await wait(60);
+assert.equal(state.output(), 'ab', 'Unmount cancels pending work');
+console.log('Debounce checks passed: immediate input, cancellation, latest snapshot, and disposal.');

@@ -97,14 +97,14 @@ function sharedAssetsPlugin() {
 export default defineConfig({
   root: here,
   /** GitHub Pages: `/owner/repo/overdrive/` via env in CI; local dev uses `/`. */
-  base: process.env.GITHUB_PAGES_BASE || "/",
+  base: process.env.OVERDRIVE_DESKTOP === '1' ? './' : process.env.GITHUB_PAGES_BASE || "/",
   plugins: [solid(), sharedAssetsPlugin()],
   server: {
     fs: { allow: [repoRoot] },
   },
   build: {
     rollupOptions: {
-      input: { main: resolve(here, "index.html"), charter: resolve(here, "charter.html"), studio: resolve(here, "studio/index.html") },
+      input: process.env.OVERDRIVE_DESKTOP === '1' ? { desktop: resolve(here, 'desktop/index.html') } : { main: resolve(here, "index.html"), charter: resolve(here, "charter.html"), studio: resolve(here, "studio/index.html") },
     },
     outDir: "dist",
     emptyOutDir: true,

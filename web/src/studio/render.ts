@@ -1,6 +1,12 @@
+import { roundedContour, type Point } from './rounded-contour';
+import { DECORATION_BADGE } from './decoration-metrics';
+import { renderConsole } from './console-render';
 import { dimensions, type Design } from './model';
 import type { Assets } from './assets';
-export const escapeXML = (v: string) => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
+import { artworkSize, imagePlacement } from './image-geometry';
+// Pasted text can contain invisible control characters that HTML tolerates but
+// XML rejects, making an otherwise valid card fail SVG-to-PNG decoding.
+export const escapeXML = (v: string) => v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, ' ').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
 export type Measure = ((text: string, size: number, heading: boolean, weight: number) => number) & {
   bodyInk?: (text: string, size: number, weight?: number) => { ascent: number; descent: number };
   ink?: (text: string, size: number, weight?: number) => { ascent: number; descent: number; width: number; left?: number };
@@ -69,15 +75,18 @@ export function contrastText(color: string) {
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 > 0.179 ? '#000000' : '#ffffff';
 }
 export function renderCard(d: Design, assets: Assets, measure: Measure, prefix = 'card', bleed = false) {
+  if (d.layout === 'console') return renderConsole(d, assets, measure, prefix, bleed);
   // Normalize the longest edge: typography keeps the same physical scale when rotated.
   const dim = dimensions(d), w = 1000 * dim.width / Math.max(dim.width, dim.height), h = w * dim.height / dim.width;
-  const p = { ...d.parameters, titleInset: d.layout === 'vessel' ? d.parameters.vesselTitleInset : d.parameters.titleInset, barcode: d.layout === 'vessel' ? false : d.parameters.barcode, lineSpacing: d.parameters.bodyLineSpacings[d.layout] ?? (d.layout === 'overdrive' ? 2 : d.parameters.lineSpacing), weight: d.parameters.bodyWeights[d.layout] ?? d.parameters.weight }, source = d.content[d.layout], pal = d.palettes[d.mode], m = p.inset;
+  const p = { ...d.parameters, line: d.console.line*w/dim.width, titleInset: d.layout === 'vessel' ? d.parameters.vesselTitleInset : d.parameters.titleInset, barcode: d.layout === 'vessel' ? false : d.parameters.barcode, lineSpacing: d.parameters.bodyLineSpacings[d.layout] ?? (d.layout === 'overdrive' ? 2 : d.parameters.lineSpacing), weight: d.parameters.bodyWeights[d.layout] ?? d.parameters.weight }, source = d.content[d.layout], pal = d.palettes[d.mode === 'color' ? 'color' : 'print'], m = p.inset;
   // Normalize before measuring as well as drawing, so uppercase text fits correctly.
-  const c = { ...source, traits: d.layout === 'overdrive' ? source.traits.slice(0, 1) : source.traits, title: source.title.toUpperCase(), subtitle: source.subtitle.toUpperCase(), code: source.code.toUpperCase(), heading: source.heading.toUpperCase() };
+  const isOfficer = d.layout === 'character' && source.officer;
+  const c = { ...source, traits: d.layout === 'overdrive' ? source.traits.slice(0, 1) : source.traits, title: source.title.toUpperCase(), subtitle: isOfficer ? 'OFFICER' : source.subtitle.toUpperCase(), code: source.code.toUpperCase(), heading: source.heading.toUpperCase() };
   if (d.layout === 'vessel') {
     c.heading = '';
     c.body = source.keywords;
   }
+  const detailRadius = d.console.cornerRadius*w/dim.width;
   const radius = dim.rounded ? 3 / dim.width * w : 0;
   const b = bleed ? 5 / dim.width * w : 0;
   const frameTop = m + p.titleInset;
@@ -123,6 +132,11 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     if (text && fitted < size * 0.6) warnings.push('A heading is very long; shorten it for a readable print.');
     return `<text x="${x}" y="${y}" fill="${fill}" font-family="${heading ? 'StudioHeading' : 'StudioBody'}" font-weight="${heading ? weight : Math.min(weight, 700)}" ${heading ? '' : miniStroke(fitted, fill, weight)} font-size="${fitted}" letter-spacing="${spacing * fitted / size}">${escapeXML(text)}</text>`;
   }
+  function statNumber(text: string, x: number, y: number, width: number, height: number, color: string) {
+    const size = Math.min(height * 0.68, height * 0.68 * (width - height * 0.2) / Math.max(1, measure(text, height * 0.68, true, 700)));
+    const metrics = measure.ink?.(text, size, 700) ?? { ascent: size * 0.75, descent: 0, width: measure(text, size, true, 700), left: 0 };
+    parts.push(`<text x="${x + width / 2 + (metrics.left ?? 0) - metrics.width / 2}" y="${y + height / 2 + (metrics.ascent - metrics.descent) / 2}" fill="${color}" font-family="StudioHeading" font-weight="700" font-size="${size}">${escapeXML(text)}</text>`);
+  }
   function inlineLabel(text: string, x: number, y: number, vertical: boolean, maxWidth: number, name: string) {
     if (!text.trim()) return;
     const copy = text.toUpperCase();
@@ -135,7 +149,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     parts.push(`<text x="0" y="${(metrics.ascent - metrics.descent) / 2}" text-anchor="middle" fill="${pal.light}" font-family="StudioBody" font-weight="${Math.min(700, p.decorationTextWeight)}" ${miniStroke(size, pal.light)} font-size="${size}">${escapeXML(copy)}</text></g>`);
   }
   function body(x: number, y: number, width: number, height: number, fill = pal.text) {
-    if (d.mode === 'print') fill = '#000000';
+    if (d.mode !== 'color') fill = '#000000';
     const size = p.bodySize * (d.layout === 'vessel' ? 0.8 : 1);
     const lines = wrapBody(c.body, width, size, p.weight, measure);
     const lineAdvance = Math.max(1, size * p.leading + p.lineSpacing);
@@ -143,8 +157,9 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     const headingHeight = c.heading ? p.effectHeadingSize + p.effectHeadingGap : 0;
     const textHeight = lines.length ? size + (lines.length - 1) * lineAdvance + lines.reduce((sum, line) => sum + extraGap(line.gap), 0) : 0;
     const blockHeight = textHeight + headingHeight;
-    let top = y + (d.layout === 'vessel' ? Math.max(0, height - blockHeight) : d.layout === 'objective' ? Math.max(0, (height - blockHeight) / 2) : 0);
-    if (c.heading) { parts.push(label(c.heading, x, top + p.effectHeadingSize * 30 / 32, p.effectHeadingSize, d.mode === 'print' ? '#000000' : d.layout === 'objective' ? fill : fill === pal.text ? pal.accent : fill, width, true)); top += headingHeight; }
+    // Optical centering: lift object rules by a quarter of the body size.
+    let top = y + (d.layout === 'vessel' ? Math.max(0, height - blockHeight) : d.layout === 'objective' ? Math.max(0, (height - blockHeight) / 2 - size * 0.25) : 0);
+    if (c.heading) { parts.push(label(c.heading, x, top + p.effectHeadingSize * 30 / 32, p.effectHeadingSize, d.mode !== 'color' ? '#000000' : d.layout === 'objective' ? fill : fill === pal.text ? pal.accent : fill, width, true)); top += headingHeight; }
     let baseline = top + size, hidden = 0;
     for (const line of lines) {
       baseline += extraGap(line.gap);
@@ -159,16 +174,27 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
   }
   let artworkCutout = '';
   let panelCutout = '';
+  let imageFrame: { x: number; y: number; width: number; height: number } | undefined;
   function art(x: number, y: number, width: number, height: number) {
+    imageFrame = { x, y, width: Math.max(1, width), height: Math.max(1, height) };
+    if (d.mode !== 'color') return;
     width = Math.max(1, width); height = Math.max(1, height);
     parts.push(`<mask id="${prefix}-art-cutout" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${width}" height="${height}" style="mask-type:luminance">${rect(x, y, width, height, '#ffffff')}<path d="${artworkCutout}" fill="#000000" stroke="#000000" stroke-width="${2 * p.imageMargin}" stroke-linejoin="miter"/></mask><g data-image-frame="true" mask="url(#${prefix}-art-cutout)">`);
     if (panelCutout) parts.push(`<clipPath id="${prefix}-panel-image-clip"><path d="${panelCutout}"/></clipPath><g clip-path="url(#${prefix}-panel-image-clip)">`);
     // A light placeholder under loaded artwork leaks through antialiased edges.
-    if (!c.artwork && d.layout !== 'vessel') parts.push(rect(x, y, width, height, d.mode === 'print' ? '#f3f3f3' : pal.light));
+    if (!c.artwork && d.layout !== 'vessel') parts.push(rect(x, y, width, height, pal.light));
     const vesselPNG = d.layout === 'vessel' && c.artwork.startsWith('data:image/png;');
     const invertLinework = vesselPNG && contrastText(pal.background) === '#ffffff';
     if (invertLinework) parts.push(`<filter id="${prefix}-linework-invert" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="-1" intercept="1"/><feFuncG type="linear" slope="-1" intercept="1"/><feFuncB type="linear" slope="-1" intercept="1"/><feFuncA type="identity"/></feComponentTransfer></filter>`);
-    if (c.artwork) parts.push(`<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" overflow="hidden"><image ${vesselPNG ? 'data-vessel-linework="true"' : ''} ${invertLinework ? `filter="url(#${prefix}-linework-invert)"` : ''} href="${c.artwork}" width="${width}" height="${height}" preserveAspectRatio="${c.imageHorizontal === 'right' ? 'xMax' : c.imageHorizontal === 'left' ? 'xMin' : 'xMid'}${c.imagePosition < 34 ? 'YMin' : c.imagePosition > 66 ? 'YMax' : 'YMid'} ${vesselPNG ? 'meet' : 'slice'}"/></svg>`);
+    const zoom = c.imageZoom / 100;
+    const anchorX = width * (c.imageHorizontal === 'right' ? 1 : c.imageHorizontal === 'left' ? 0 : 0.5);
+    const anchorY = height * (c.imagePosition < 34 ? 0 : c.imagePosition > 66 ? 1 : 0.5);
+    const sourceSize = artworkSize(c.artwork);
+    const placed = imagePlacement(sourceSize || { width, height }, { width, height }, vesselPNG && c.imageFit !== 'cover', anchorX / width, anchorY / height);
+    // The image element uses the full source's aspect ratio. Only the outer frame
+    // clips it, after translation, rotation and zoom have been applied.
+    const aspect = sourceSize ? 'none' : `${c.imageHorizontal === 'right' ? 'xMax' : c.imageHorizontal === 'left' ? 'xMin' : 'xMid'}${c.imagePosition < 34 ? 'YMin' : c.imagePosition > 66 ? 'YMax' : 'YMid'} ${vesselPNG && c.imageFit !== 'cover' ? 'meet' : 'slice'}`;
+    if (c.artwork) parts.push(`<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" overflow="hidden"><image transform="translate(${width * c.imageOffsetX / 100} ${height * c.imageOffsetY / 100}) rotate(${c.imageRotation} ${width / 2} ${height / 2}) translate(${anchorX * (1 - zoom)} ${anchorY * (1 - zoom)}) scale(${zoom})" ${vesselPNG ? 'data-vessel-linework="true"' : ''} ${invertLinework ? `filter="url(#${prefix}-linework-invert)"` : ''} href="${c.artwork}" x="${placed.x}" y="${placed.y}" width="${placed.width}" height="${placed.height}" preserveAspectRatio="${aspect}"/></svg>`);
     if (panelCutout) parts.push('</g>');
     parts.push('</g>');
   }
@@ -184,12 +210,18 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     const titleX = symbolX + uprightWidth + p.titleGap;
     const iconSize = p.traitSize, iconGap = p.traitSpacing;
     const traitWidths = c.traits.map(trait => iconSize * traitBounds[trait][2] / traitBounds[trait][3]);
-    const iconWidth = (d.layout === 'character' || d.layout === 'overdrive') ? traitWidths.reduce((sum, width) => sum + width, 0) + Math.max(0, c.traits.length - 1) * iconGap : (d.layout === 'objective' || d.layout === 'vessel') ? 55 : 0;
+    const ink = (text: string, size: number, weight = 700) => measure.ink?.(text, size, weight) ?? { ascent: size * 0.75, descent: 0, width: size * 0.15 };
+    const nominalCap = ink('O', p.titleSize, p.titleWeight);
+    let movementHeight = nominalCap.ascent + nominalCap.descent;
+    let movementWidth = movementHeight * 3.1;
+    const iconWidth = (d.layout === 'character' || d.layout === 'overdrive') ? traitWidths.reduce((sum, width) => sum + width, 0) + Math.max(0, c.traits.length - 1) * iconGap : d.layout === 'vessel' ? 55 + movementWidth + 12 : d.layout === 'objective' ? 55 : 0;
     const traitsRight = w - m - p.line / 2 - 6;
     const titleRight = d.layout === 'character' ? traitsRight : w - start;
     const titleSpace = Math.max(1, titleRight - titleX - iconWidth - 16);
     const titleSize = Math.min(p.titleSize, p.titleSize * titleSpace / Math.max(1, measure(c.title, p.titleSize, true, p.titleWeight) + Math.max(0, [...c.title].length - 1) * p.titleSpacing));
-    const ink = (text: string, size: number, weight = 700) => measure.ink?.(text, size, weight) ?? { ascent: size * 0.75, descent: 0, width: size * 0.15 };
+    const fittedCap = ink('O', titleSize, p.titleWeight);
+    movementHeight = fittedCap.ascent + fittedCap.descent;
+    movementWidth = movementHeight * 3.1;
     // O deliberately excludes accents; I provides the actual ink width, not its advance.
     const titleY = frameTop - 2 - p.titleGap - ink('O', titleSize, p.titleWeight).descent;
     const symbolY = titleY - ink('O', titleSize, p.titleWeight).ascent;
@@ -203,16 +235,16 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     const categoryX = cutsEnd + padding;
     const categorySize = Math.min(p.subtitleSize, Math.max(1, w - start - categoryX - padding - slant) / Math.max(1, measure(c.subtitle, 1, true, p.subtitleWeight)));
     const bandRight = categoryX + measure(c.subtitle, categorySize, true, p.subtitleWeight) + padding + slant;
-    const shape = `M${symbolX} ${symbolY}H${elbow}V${bandTop}H${bandRight}L${bandRight - slant} ${bandBottom}H${symbolX}Z`;
+    const shape = roundedContour([[symbolX,symbolY],[elbow,symbolY],[elbow,bandTop],[bandRight,bandTop],[bandRight-slant,bandBottom],[symbolX,bandBottom]],0);
     artworkCutout = shape;
-    parts.push(`<g data-title-symbol="true"><path d="${shape}" fill="${pal.background}" stroke="${pal.background}" stroke-width="${2 * p.crossGap + p.line}" stroke-linejoin="miter"/>`);
-    parts.push(`<path d="${shape}" fill="${pal.text}"/>`);
-    const cutOvershoot = 1;
-    const cutSlant = Math.tan(Math.PI / 6);
-    for (let i = 0; i < 3; i++) {
-      const x = elbow + i * cutWidth * 2.25;
-      parts.push(`<path data-symbol-cut="${i}" d="M${x + cutOvershoot * cutSlant} ${bandTop - cutOvershoot}h${cutWidth}l${-(bandHeight + 2 * cutOvershoot) * cutSlant} ${bandHeight + 2 * cutOvershoot}h${-cutWidth}Z" fill="${pal.background}"/>`);
+    parts.push(`<g data-title-symbol="true" data-symbol-top="${symbolY}" data-symbol-elbow="${elbow}" data-cut-width="${cutWidth}" data-cut-pitch="${cutWidth*2.25}"><path d="${shape}" fill="${pal.background}" stroke="${pal.background}" stroke-width="${2 * p.crossGap + p.line}" stroke-linejoin="miter"/>`);
+    const pieces: Point[][] = [[[symbolX,symbolY],[elbow,symbolY],[elbow,bandTop],[elbow-slant,bandBottom],[symbolX,bandBottom]]];
+    for (let i=0;i<2;i++) {
+      const from = elbow+i*cutWidth*2.25+cutWidth, to = elbow+(i+1)*cutWidth*2.25;
+      pieces.push([[from,bandTop],[to,bandTop],[to-slant,bandBottom],[from-slant,bandBottom]]);
     }
+    pieces.push([[cutsEnd,bandTop],[bandRight,bandTop],[bandRight-slant,bandBottom],[cutsEnd-slant,bandBottom]]);
+    pieces.forEach((points,i) => parts.push(`<path data-symbol-piece="${i}" d="${roundedContour(points,detailRadius)}" fill="${pal.text}"/>`));
     const categoryInk = ink(c.subtitle, categorySize, p.subtitleWeight);
     parts.push(label(c.subtitle, categoryX, bandTop + (bandHeight + categoryInk.ascent - categoryInk.descent) / 2, categorySize, pal.background, Math.max(1, bandRight - categoryX - padding), true, p.subtitleWeight), '</g>');
     if (p.topLeftContinuation) parts.push(`<g data-top-left-continuation="true">${line(-b, frameTop, symbolX - p.crossGap, frameTop)}</g>`);
@@ -245,13 +277,24 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     if (d.layout === 'objective' || d.layout === 'vessel') {
       const shieldValue = String(Math.min(9, Math.max(1, Math.round(Number(c.points) || 1))));
       const badgeRadius = 21;
-      const badgeX = w - m - p.line / 2 - 6 - badgeRadius;
+      const badgeX = traitsRight - badgeRadius - (d.layout === 'vessel' ? movementWidth + 12 : 0);
       const cap = ink('O', titleSize, p.titleWeight);
       const badgeY = titleY + (cap.descent - cap.ascent) / 2;
       parts.push(`<circle data-shield="${shieldValue}" cx="${badgeX}" cy="${badgeY}" r="${badgeRadius}" fill="none" stroke="${pal.text}" stroke-width="${p.line}"/>`);
-      const digit = ink(shieldValue, 27);
-      parts.push(`<text data-shield-digit="true" x="${badgeX + (digit.left ?? 0) - digit.width / 2}" y="${badgeY + (digit.ascent - digit.descent) / 2}" text-anchor="start" fill="${pal.text}" font-family="StudioHeading" font-weight="700" font-size="27">${shieldValue}</text>`);
-      if (p.shieldBarcode) edgeBarcode(shieldValue, w - m - p.line / 2 - 3 - 70, -b, 70, Math.max(0, badgeY - badgeRadius - 8 + b), 'shield');
+      const nominalDigit = ink(shieldValue, 40);
+      const digitSize = 40 * Math.min(1, (badgeRadius * 1.4 - p.line) / Math.max(nominalDigit.width, nominalDigit.ascent + nominalDigit.descent));
+      const digit = ink(shieldValue, digitSize);
+      parts.push(`<text data-shield-digit="true" x="${badgeX + (digit.left ?? 0) - digit.width / 2}" y="${badgeY + (digit.ascent - digit.descent) / 2}" text-anchor="start" fill="${pal.text}" font-family="StudioHeading" font-weight="700" font-size="${digitSize}">${shieldValue}</text>`);
+      if (p.shieldBarcode) edgeBarcode(shieldValue, badgeX - 35, -b, 70, Math.max(0, badgeY - badgeRadius - 8 + b), 'shield');
+      if (d.layout === 'vessel') {
+        const x = traitsRight - movementWidth, y = badgeY - movementHeight / 2;
+        const tip = movementHeight / 2, gap = movementHeight * 0.25;
+        const color = d.mode !== 'color' ? '#000000' : pal.text;
+        parts.push(`<g data-vessel-movement="true" transform="translate(${x} ${y})"><path d="M 0 0 H ${movementWidth - tip} L ${movementWidth} ${tip} L ${movementWidth - tip} ${movementHeight} H 0 Z M ${movementWidth - tip - gap} 0 L ${movementWidth - gap} ${tip} L ${movementWidth - tip - gap} ${movementHeight}" fill="none" stroke="${color}" stroke-width="${p.line}" stroke-linejoin="miter"/>`);
+        const numberInset = movementHeight * 0.18;
+        statNumber(`${source.movementMin} – ${source.movementMax}`, numberInset, 0, movementWidth - tip - gap - numberInset, movementHeight, color);
+        parts.push('</g>');
+      }
     }
     if (d.layout === 'objective') {
       const panelInset = p.line / 2 + p.imageMargin;
@@ -262,7 +305,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const panelHeight = Math.max(1, panelBottom - panelTop);
       const imageWidth = Math.min(panelHeight * 9 / 16, availableWidth * 0.7);
       const textWidth = availableWidth - imageWidth;
-      const panelColor = d.mode === 'print' ? '#ffffff' : p.textFrameColor === 'background' ? pal.background : p.textFrameColor || pal.accent;
+      const panelColor = d.mode !== 'color' ? '#ffffff' : p.textFrameColor === 'background' ? pal.background : p.textFrameColor || pal.accent;
       // A centered 60-degree bevel from vertical, shared by both panels.
       const extension = Math.min(48, imageWidth * 0.2, panelHeight * 0.2) * 0.6;
       const angle = Math.PI / 3;
@@ -273,7 +316,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const bevelBottom = bevelTop + bevelHeight;
       const panelShape = `M ${textStart} ${panelTop} H ${edgeX} V ${bevelTop} L ${edgeX + protrusion} ${bevelBottom} V ${panelBottom} H ${textStart} Z`;
       // Parallel offset preserves the image margin perpendicular to the bevel.
-      const gap = p.imageMargin;
+major       const gap = p.imageMargin;
       const imageEdge = edgeX + gap;
       const offsetY = gap * (1 - Math.cos(angle)) / Math.sin(angle);
       const imageRight = w - m - panelInset;
@@ -289,7 +332,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const dividerY = top + imageHeight + 10;
       const imageInset = p.line / 2 + p.imageMargin;
       decorationBottom = dividerY;
-      if (d.mode === 'print') parts.push(rect(m + p.line / 2, dividerY + p.line / 2, w - 2 * m - p.line, ((d.layout === 'character' || d.layout === 'vessel') ? h + b : h - m - p.line / 2) - dividerY - p.line / 2, '#ffffff', 'data-print-body-panel="true"'));
+      if (d.mode !== 'color') parts.push(rect(m + p.line / 2, dividerY + p.line / 2, w - 2 * m - p.line, ((d.layout === 'character' || d.layout === 'vessel') ? h + b : h - m - p.line / 2) - dividerY - p.line / 2, '#ffffff', 'data-print-body-panel="true"'));
       art(m + imageInset + leftStrip, frameTop + imageInset, w - 2 * (m + imageInset) - leftStrip, dividerY - frameTop - 2 * imageInset);
       parts.push(`<g data-frame-divider="true">`, line(-b, dividerY, w + b, dividerY));
       frameCrosses(dividerY);
@@ -301,21 +344,20 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const bodyX = m + imageInset + leftStrip;
       if (d.layout === 'vessel') {
         const rowWidth = Math.max(1, w - start - bodyX);
-        const movement = `MOVE ${source.movementMin}–${source.movementMax}`;
-        const attack = `ATTACK ${source.attackValue} | ${source.attackMin}–${source.attackMax}`;
-        const gutter = 24;
-        const moveWidth = measure(movement, p.bodySize, false, 700);
-        const attackWidth = measure(attack, p.bodySize, false, 700);
-        const statSize = Math.min(p.bodySize, p.bodySize * Math.max(1, rowWidth - gutter) / (moveWidth + attackWidth));
-        const statY = dividerY + 12 + statSize;
-        const inkColor = d.mode === 'print' ? '#000000' : pal.accent;
-        parts.push('<g data-vessel-stats="true">');
-        parts.push(label(movement, bodyX, statY, statSize, inkColor, rowWidth, false, 700));
-        parts.push(label(attack, bodyX + rowWidth - measure(attack, statSize, false, 700), statY, statSize, inkColor, rowWidth, false, 700));
+        const statHeight = Math.min(p.bodySize * 1.8, Math.max(24, (bottom - dividerY) * 0.5));
+        const statWidth = Math.min(rowWidth, statHeight * 2.9);
+        const statX = bodyX + (rowWidth - statWidth) / 2;
+        const statY = dividerY + 12;
+        const valueWidth = statWidth * 0.35, chamfer = Math.min(d.console.diagonalCut*w/dim.width, statHeight/2);
+        const inkColor = d.mode !== 'color' ? '#000000' : pal.accent;
+        parts.push(`<g data-vessel-stats="true" data-vessel-attack="true" transform="translate(${statX} ${statY})"><path d="M 0 0 H ${statWidth - chamfer} L ${statWidth} ${chamfer} V ${statHeight - chamfer} L ${statWidth - chamfer} ${statHeight} H 0 Z" fill="none" stroke="${inkColor}" stroke-width="${p.line}" stroke-linejoin="miter"/>`);
+        parts.push(rect(0, 0, valueWidth, statHeight, inkColor));
+        statNumber(String(source.attackValue), 0, 0, valueWidth, statHeight, d.mode !== 'color' ? '#ffffff' : pal.background);
+        statNumber(`${source.attackMin}–${source.attackMax}`, valueWidth, 0, statWidth - valueWidth - chamfer * 0.4, statHeight, inkColor);
         parts.push('</g>');
-        const keywordsTop = statY + 12;
+        const keywordsTop = statY + statHeight + 12;
         body(bodyX, keywordsTop, rowWidth, Math.max(1, bottom - keywordsTop));
-      } else if (d.layout !== 'overdrive') body(bodyX, top + imageHeight + 22, Math.max(1, (p.barcode ? rightX - 16 : w - start) - bodyX), bottom - top - imageHeight - 22);
+      } else if (d.layout !== 'overdrive') body(bodyX, top + imageHeight + 22, Math.max(1, ((p.barcode || isOfficer) ? rightX - 16 : w - start) - bodyX), bottom - top - imageHeight - 22);
       if (d.layout !== 'vessel') {
       const mini = p.decorationTextSize;
       const notice = c.rightDecoration.toUpperCase().split('\n').slice(0, 3);
@@ -336,9 +378,25 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const fingerprint = titleFingerprint(c.title);
       parts.push(`<g data-right-decoration="true" data-title-hash="${fingerprint}">`);
       notice.forEach((text, i) => parts.push(`<text x="${rightX + rightWidth}" y="${rightTop + mini + i * noticeLeading}" text-anchor="end" fill="${noticeColor}" font-family="StudioBody" font-size="${mini}" font-weight="${Math.min(700, p.decorationTextWeight)}" ${miniStroke(mini, pal.light)}>${escapeXML(text)}</text>`));
+      if (isOfficer) {
+        const commandColor = d.mode !== 'color' ? '#000000' : pal.accent;
+        // Keep the command block in the same column as the existing logo/hash,
+        // centered in the clear area between the notice and the hash.
+        const headingSize = Math.min(p.effectHeadingSize, logoWidth / Math.max(0.01, measure('CMD', 1, true, p.titleWeight)));
+        const numberSize = Math.min(96, logoWidth / Math.max(0.01, measure(String(c.command), 1, true, p.titleWeight)));
+        const headingInk = ink('CMD', headingSize, p.titleWeight);
+        const numberInk = ink(String(c.command), numberSize, p.titleWeight);
+        const gap = Math.max(0, p.effectHeadingGap);
+        const naturalHeight = headingInk.ascent + headingInk.descent + gap + numberInk.ascent + numberInk.descent;
+        const scale = Math.min(1, availableLogoHeight / Math.max(1, naturalHeight));
+        const blockHeight = naturalHeight * scale;
+        const commandTop = rightTop + noticeHeight + 5 + (availableLogoHeight - blockHeight) / 2;
+        const center = logoX + logoWidth / 2;
+        parts.push(`<g data-officer-command="${c.command}" fill="${commandColor}" font-family="StudioHeading" font-weight="${p.titleWeight}" text-anchor="middle"><text x="${center}" y="${commandTop + headingInk.ascent * scale}" font-size="${headingSize * scale}">CMD</text><text x="${center}" y="${commandTop + blockHeight - numberInk.descent * scale}" font-size="${numberSize * scale}">${c.command}</text></g>`);
+      }
       if (p.barcode) {
       // Reference image: circle centered at (296,307), three satellites at the measured positions.
-      parts.push(`<svg data-rpa-logo="true" x="${logoX}" y="${logoY}" width="${logoWidth}" height="${logoHeight}" viewBox="0 0 592 614"><defs><mask id="${prefix}-rpa-band"><rect width="592" height="614" fill="white"/><rect y="222" width="592" height="177" fill="black"/></mask></defs><circle cx="296" cy="307" r="307" fill="${pal.dark}" mask="url(#${prefix}-rpa-band)"/><g fill="${pal.dark}"><circle cx="41" cy="61" r="37"/><circle cx="41" cy="556" r="37"/><circle cx="545" cy="560" r="37"/><text x="296" y="380" font-family="StudioHeading" font-weight="700" font-size="195" text-anchor="middle" textLength="586" lengthAdjust="spacingAndGlyphs">RPA</text></g></svg>`);
+      if (!isOfficer) parts.push(`<svg data-rpa-logo="true" x="${logoX}" y="${logoY}" width="${logoWidth}" height="${logoHeight}" viewBox="0 0 592 614"><defs><mask id="${prefix}-rpa-band"><rect width="592" height="614" fill="white"/><rect y="222" width="592" height="177" fill="black"/></mask></defs><circle cx="296" cy="307" r="307" fill="${pal.dark}" mask="url(#${prefix}-rpa-band)"/><g fill="${pal.dark}"><circle cx="41" cy="61" r="37"/><circle cx="41" cy="556" r="37"/><circle cx="545" cy="560" r="37"/><text x="296" y="380" font-family="StudioHeading" font-weight="700" font-size="195" text-anchor="middle" textLength="586" lengthAdjust="spacingAndGlyphs">RPA</text></g></svg>`);
       const formatHash = (count: number) => {
         const first = Math.ceil(count / 3), second = Math.ceil((count - first) / 2);
         return '#' + fingerprint.slice(0, first) + '-' + fingerprint.slice(first, first + second) + '-' + fingerprint.slice(first + second, count);
@@ -347,7 +405,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       while (hashCharacters > 6 && measure(formatHash(hashCharacters), 17, true, 700) > logoWidth) hashCharacters--;
       const displayHash = formatHash(hashCharacters);
       parts.push(`<text data-short-hash="true" x="${logoX}" y="${hashY}" fill="${pal.dark}" font-family="StudioHeading" font-weight="700" font-size="17" textLength="${logoWidth}" lengthAdjust="spacingAndGlyphs">${displayHash}</text>`);
-      if (p.barcode) {
+      if (p.barcode && !isOfficer) {
         const bits = '101' + [...fingerprint].map(char => parseInt(char, 16).toString(2).padStart(4, '0')).join('') + '101';
         const unit = logoWidth / bits.length;
         parts.push(`<g data-title-barcode="${fingerprint}">`);
@@ -365,7 +423,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     if (d.layout === 'overdrive' || p.hideFrameAbove) parts.push(rect(m - p.line / 2 - 1, bandBottom, p.line + 2, p.imageMargin + 1, pal.background, 'data-hide-frame-above="true"'));
     parts.push('<g data-left-decoration="true">');
     const codeY = decorationTop;
-    const boxWidth = d.layout === 'overdrive' ? 15 : Math.min(15, stripWidth - 8), boxHeight = 25, boxGap = 7;
+    const boxWidth = d.layout === 'overdrive' ? DECORATION_BADGE.width : Math.min(DECORATION_BADGE.width, stripWidth - 8), boxHeight = DECORATION_BADGE.height, boxGap = 7;
     const boxInset = p.line / 2 + 7; // Six clear units plus the box stroke half-width.
     const boxBottom = decorationBottom - boxInset;
     const boxesTop = boxBottom - 2 * boxHeight - boxGap;
@@ -398,8 +456,8 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     }
     if (boxesTop > codeY) for (let i = 0; i < 2; i++) {
       const boxX = m + boxInset, boxY = boxesTop + i * (boxHeight + boxGap);
-      parts.push(rect(boxX, boxY, boxWidth, boxHeight, pal.background, `data-decoration-box="${i}" rx="4" stroke="${pal.light}" stroke-width="1.5"`));
-      parts.push(`<text transform="translate(${boxX + boxWidth / 2} ${boxY + boxHeight / 2}) rotate(90)" text-anchor="middle" dominant-baseline="central" fill="${pal.light}" font-family="StudioHeading" font-weight="700" font-size="8">${i === 0 ? '03' : '42'}</text>`);
+      parts.push(rect(boxX, boxY, boxWidth, boxHeight, pal.background, `data-decoration-box="${i}" rx="${detailRadius}" stroke="${pal.light}" stroke-width="${DECORATION_BADGE.stroke}"`));
+      parts.push(`<text transform="translate(${boxX + boxWidth / 2} ${boxY + boxHeight / 2}) rotate(90)" text-anchor="middle" dominant-baseline="central" fill="${pal.light}" font-family="StudioHeading" font-weight="700" font-size="${DECORATION_BADGE.fontSize}">${i === 0 ? '03' : '42'}</text>`);
     }
     parts.push('</g>');
     const showBottomBarcode = p.bottomBarcode && (d.layout === 'character' || d.layout === 'vessel');
@@ -446,5 +504,5 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     inlineLabel(c.inlineRight, w - m, frameTop + imageSpan * 0.2, true, Math.max(1, imageSpan * 0.3 - p.cross - p.crossGap), 'right');
   }
   const width = dim.width + (bleed ? 10 : 0), height = dim.height + (bleed ? 10 : 0);
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="${-b} ${-b} ${w + 2 * b} ${h + 2 * b}" role="img" aria-label="${escapeXML(d.layout + ' layout preview')}"><defs><style>${assets.css}</style><clipPath id="${prefix}-outline"><rect x="${-b}" y="${-b}" width="${w + 2 * b}" height="${h + 2 * b}" rx="${bleed ? 0 : radius}"/></clipPath></defs><g clip-path="url(#${prefix}-outline)">${parts.join('')}</g></svg>`, warnings, ...dim, width, height };
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="${-b} ${-b} ${w + 2 * b} ${h + 2 * b}" role="img" aria-label="${escapeXML(d.layout + ' layout preview')}"><defs><style>${assets.css}</style><clipPath id="${prefix}-outline"><rect x="${-b}" y="${-b}" width="${w + 2 * b}" height="${h + 2 * b}" rx="${bleed ? 0 : radius}"/></clipPath></defs><g clip-path="url(#${prefix}-outline)">${parts.join('')}</g></svg>`, warnings, imageFrame, ...dim, width, height };
 }

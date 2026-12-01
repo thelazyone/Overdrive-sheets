@@ -166,3 +166,26 @@ input[type=checkbox]{accent-color:#d8b448}
 .subsection>summary{padding:12px 0;font-size:13px;color:#bac4bd}.subsection-content{padding:4px 0 8px 12px}.subsection-content .art-controls{margin-bottom:14px}
 
 .format-artwork{margin-top:18px}
+
+.console-system-preview { padding: 12px 24px; width: 100%; max-width: 1100px; margin: 0 auto; box-sizing: border-box; }
+.console-system-preview h2 { font-size: 12px; color: #aaa; font-weight: 500; }
+.console-system-preview svg { display: block; width: 100%; height: auto; }
+.console-note { font-size: 12px; color: #aaa; line-height: 1.5; }
+
+/* Keep preview chrome fixed while only the artwork viewport scrolls. */
+.preview-pane{min-height:0;overflow:hidden}
+.preview-toolbar,.preview-bottom{flex:0 0 auto;min-width:0}
+.preview-viewport{flex:1 1 0;min-height:0;min-width:0;overflow:auto}
+.preview-viewport .preview-stage{min-height:100%;box-sizing:border-box;justify-content:safe center}
+.preview-bottom .warnings{max-height:80px;overflow:auto}
+.preview-toolbar,.bottom-controls{flex-wrap:wrap;gap:10px}
+.preview-bottom .export-bar>div{flex-wrap:wrap}
+@media(max-width:760px){.preview-pane{height:75dvh;min-height:420px}.preview-bottom{padding-top:6px}.preview-bottom .warnings{max-height:48px}}
+
+.console-reset-actions{display:flex;gap:8px;padding:16px 24px;flex-wrap:wrap}
+.console-reset-actions button{flex:1;white-space:nowrap}
+
+/* Screen-only subpixel edge smoothing; exported SVG/print geometry stays exact. */
+.card-preview svg{shape-rendering:geometricPrecision}
+.card-preview [data-symbol-piece]{filter:blur(.25px)}
+.card-preview [data-console-title-piece]{filter:blur(.025px)}

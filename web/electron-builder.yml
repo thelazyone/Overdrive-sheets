@@ -1,0 +1,15 @@
+appId: games.overdrive.decks
+productName: Overdrive Decks
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/main.mjs
+  - electron/preload.cjs
+  - electron/preferences.mjs
+  - package.json
+win:
+  target: portable
+  signAndEditExecutable: false
+portable:
+  artifactName: Overdrive-Decks.exe

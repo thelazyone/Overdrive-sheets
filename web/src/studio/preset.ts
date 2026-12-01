@@ -20,7 +20,7 @@ export default {
     "print": {
       "background": "#ffffff",
       "dark": "#dddddd",
-      "light": "#7b7b7b",
+      "light": "#606060",
       "text": "#161616",
       "accent": "#161616"
     }
