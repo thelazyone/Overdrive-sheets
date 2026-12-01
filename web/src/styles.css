@@ -1034,7 +1034,7 @@ html, body, #root {
   width: min(100%, calc(100cqh * 21 / 14.8));
 }
 
-.toolbar-modes-row { flex-wrap: nowrap; }
+.toolbar-modes-row { flex-wrap: wrap; }
 .toolbar-modes-row .mode-toggle { flex: 1; padding-inline: 6px; white-space: nowrap; }
 
 /* Keep the editor mounted so resizing does not discard work. Hide it entirely
@@ -1055,3 +1055,6 @@ html, body, #root {
   .app { display: none; }
   .small-screen-notice { display: flex; }
 }
+
+.styled-sheet-svg > svg { display: block; width: 100%; height: 100%; }
+.styled-sheet-warnings { background: #fff8df; padding: 8px; position: relative; z-index: 1; }

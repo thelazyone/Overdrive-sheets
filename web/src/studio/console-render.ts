@@ -4,7 +4,7 @@ import { DECORATION_BADGE } from './decoration-metrics';
 import type { Design } from './model';
 import type { Assets } from './assets';
 import type { Measure } from './render';
-import type { System } from '../core/schema';
+import type { Ship, System } from '../core/schema';
 import { FEATURE_LAYOUT } from '../core/render/sheetLayout';
 import { SHIELD_HEXES, SHIELD_CENTRES, SHIELD_OUTLINE, SHIELD_WIDTH, SHIELD_HEIGHT } from '../core/render/shieldGeometry';
 import { polygonUnionPath } from '../core/render/featureGeometry';
@@ -14,15 +14,18 @@ import { REACTOR_OUTLINE, REACTOR_WIDTH, REACTOR_HEIGHT } from '../core/render/r
 import { consoleShip, systemSamples, systemSize, consoleSystemGeometry, CARD_UNIT_MM } from './console-model';
 
 const esc = (v: string) => v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, ' ').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
-export function renderConsole(d: Design, assets: Assets, measure: Measure, prefix = 'console', bleed = false, systemsOnly = false) {
-  const p = d.console, pal = d.palettes[d.mode === 'color' ? 'color' : 'print'], entry = consoleShip(p.ship), ship = entry.ship;
+export type ConsoleTilePlacement = { system: System; column: 'left' | 'core' | 'right'; x: number; y: number; height?: number };
+export type ConsoleRenderSource = { ship?: Ship; fitting?: 'custom' | 'modular'; tiles?: ConsoleTilePlacement[] };
+export function renderConsole(d: Design, assets: Assets, measure: Measure, prefix = 'console', bleed = false, systemsOnly = false, source: ConsoleRenderSource = {}) {
+  const p = d.console, pal = d.palettes[d.mode === 'color' ? 'color' : 'print'], entry = consoleShip(source.ship?.presetId || p.ship), ship = source.ship || entry.ship;
   const geometry = consoleSystemGeometry(p.railInset);
   const organizerFill = pal.light;
   const onLight = d.mode === 'color' ? '#080909' : '#ffffff';
   const energyColor = d.mode === 'low-color' ? d.palettes.color.accent : pal.accent;
   const warnings: string[] = [], parts: string[] = [];
+  if (source.ship) for (const feature of [ship.reactor, ship.quarters, ship.shields]) if (/(?:stats|profile) pending/i.test(feature.rules)) warnings.push(`${feature.name}: stats pending.`);
   const consoleRailMasks: string[] = [], consoleChevrons: string[] = [];
-  const w = 210, h = systemsOnly ? 38 : 148, b = bleed ? 5 : 0;
+  const w = 210, h = systemsOnly && !source.tiles ? 38 : 148, b = bleed ? 5 : 0;
   const text = (x: number, y: number, value: string, size: number, heading = false, fill = pal.text, anchor = 'start', tracking = 0) => `<text x="${x}" y="${y}" fill="${fill}" font-family="${heading ? 'StudioHeading' : 'StudioBody'}" font-weight="${heading ? d.parameters.titleWeight : d.parameters.weight}" font-size="${size}" text-anchor="${anchor}"${tracking ? ` letter-spacing="${tracking}"` : ''}>${esc(value)}</text>`;
   const rect = (x: number, y: number, width: number, height: number, fill: string, stroke = 'none') => `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="0" fill="${fill}" stroke="${stroke}" stroke-width="${p.line}"/>`;
   type Point = [number, number];
@@ -66,8 +69,8 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     for (const angle of [0, 90, 180, 270]) symbol += `<path data-requisite-arrow="true" transform="rotate(${angle})" d="M${-arrowHalf} ${-radius}H${arrowHalf}L0 ${-radius+arrowDepth}Z" fill="${color}"/>`;
     return symbol + '</g>';
   }
-  function tile(system: System, column: 'left' | 'core' | 'right', x: number, y: number, id: string) {
-    const tw = geometry.widths[column], th = system.kind === 'engine' ? systemSize.engineHeight : systemSize.height;
+  function tile(system: System, column: 'left' | 'core' | 'right', x: number, y: number, id: string, height?: number) {
+    const tw = geometry.widths[column], th = height ?? (system.kind === 'engine' ? systemSize.engineHeight : systemSize.height);
     const inset = p.railInset, right = tw-inset, top = 3.5;
     const panelMargin = 1.2;
     const margins = { left: column !== 'right' && p.markers ? p.markerWidth : panelMargin, right: column !== 'left' && p.markers ? p.markerWidth : panelMargin };
@@ -95,13 +98,13 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const bandSides = column === 'core' ? ['left', 'right'] : [column];
     const bandXs = bandSides.map(side => side === 'left' ? inset : right-p.markerWidth);
     out += rect(0, 0, tw, th, pal.background);
-    if (systemsOnly && p.markers) for (const bx of bandXs) out += rect(bx, 0, p.markerWidth, th, pal.light);
+    if ((systemsOnly || source.tiles) && p.markers) for (const bx of bandXs) out += rect(bx, 0, p.markerWidth, th, pal.light);
     const panelToken = `<!--${clip}-content-panel-->`;
     out += panelToken;
     const trackerCutouts: string[] = [];
     const railMaskToken = `<!--${clip}-rail-mask-->`;
     out += `<defs><mask id="${clip}-rail-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${tw}" height="${th}">${rect(0, 0, tw, th, '#ffffff')}${railMaskToken}</mask></defs><g mask="url(#${clip}-rail-mask)">`;
-    if (systemsOnly) out += `<path d="M${inset} 0V${th}M${right} 0V${th}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`;
+    if (systemsOnly || source.tiles) out += `<path d="M${inset} 0V${th}M${right} 0V${th}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`;
     out += `<path data-system-top-rail="true" d="M${railStart} ${top}H${railEnd}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`;
     out += '</g>';
     let crossRailMask = '';
@@ -122,7 +125,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
         const halfWidth = Math.min(.55, p.markerWidth*.28);
         marking += `<path data-position-chevron="true" d="M${centerX-halfWidth} ${cy-direction*.25}L${centerX} ${cy+direction*.25}L${centerX+halfWidth} ${cy-direction*.25}" fill="none" stroke="${pal.background}" stroke-width="${p.line*1.5}" stroke-linejoin="miter"/>`;
       }
-      if (systemsOnly) out += marking;
+      if (systemsOnly || source.tiles) out += marking;
       else consoleChevrons.push(`<g transform="translate(${x} ${y})">${marking}</g>`);
     }
     const title = system.name.toUpperCase(), maxTitle = right - left - Math.max(9, firstCount*costPitch + p.cross + p.crossGap);
@@ -134,7 +137,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     // Knock out only the rails underneath the title, never the panel fill.
     const titleRailMask = rect(left-p.crossGap, titleBaseline-titleInk.ascent-p.crossGap, titleWidth+2*p.crossGap, titleInk.ascent+titleInk.descent+2*p.crossGap, '#000000');
     out = out.replace(railMaskToken, crossRailMask+titleRailMask);
-    if (!systemsOnly) {
+    if (!systemsOnly && !source.tiles) {
       consoleRailMasks.push(`<g transform="translate(${x} ${y})">${crossRailMask}${titleRailMask}</g>`);
     }
     out += `<g data-system-title="above-rail">` + text(left, titleBaseline, title, fitted, true) + '</g>';
@@ -293,7 +296,9 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     return out.replace(panelToken, panel) + '</g></g>';
   }
   parts.push(rect(-b, -b, w+2*b, h+2*b, pal.background));
-  if (systemsOnly) {
+  if (source.tiles) {
+    source.tiles.forEach((placed, i) => parts.push(tile(placed.system, placed.column, placed.x, placed.y, `module-${i}`, placed.height)));
+  } else if (systemsOnly) {
     const samples = systemSamples(p.ship), sample = samples.find(s => s.id === p.sample) || samples[0];
     if (sample) (['left', 'core', 'right'] as const).forEach((column, i) => parts.push(tile(sample.system, column, 15 + geometry.offsets[column], 4, `sample-${i}`)));
   } else {
@@ -340,9 +345,9 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const titleY = bandTop - gap;
     const cap = measure.ink?.('O', p.headingSize, cp.titleWeight) ?? { ascent: p.headingSize*.75, descent: 0 };
     const symbolTop = titleY - cap.ascent - .3;
-    const match = entry.name.match(/^(.*?)\s*·\s*Size\s+(.+)$/i);
-    const className = (match?.[1] || ship.description || entry.name).toUpperCase();
-    const sizeLabel = match?.[2] || '';
+    const match = (source.ship ? ship.description || ship.label || entry.name : entry.name).match(/^(.*?)\s*·\s*Size\s+(.+)$/i);
+    const className = (match?.[1] || ship.description || ship.label || (source.ship ? '' : entry.name)).toUpperCase();
+    const sizeLabel = match?.[2] || (source.ship?.presetId === entry.id ? entry.name.match(/Size\s+(.+)$/i)?.[1] : '') || '';
     const cutWidth = cp.barThickness * unit, slant = bandHeight * Math.tan(Math.PI/6);
     const categoryX = upright + cutWidth*5.5 + p.headingSize*.25;
     const categoryWidth = measure(className, p.featureSize, true, cp.subtitleWeight);
@@ -368,7 +373,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const classBaseline = bandTop+(bandHeight-classHeight)/2+classInk.ascent;
     if (classHeight > bandHeight) warnings.push('Class text exceeds the class band height. Increase the band height.');
     parts.push(`<text data-console-class="true" x="${frameRight-categoryX}" y="${classBaseline}" text-anchor="end" fill="${pal.background}" font-family="StudioHeading" font-weight="${cp.subtitleWeight}" font-size="${p.featureSize}">${esc(className)}</text>`);
-    const title = (d.content.console.title || ship.name).toUpperCase();
+    const title = (source.ship ? ship.name : d.content.console.title || ship.name).toUpperCase();
     const titleRight = frameRight-upright-gap;
     parts.push(text(titleRight, titleY, title, p.headingSize, true, pal.accent, 'end'));
     if (sizeLabel) {
@@ -415,7 +420,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const reactor = FEATURE_LAYOUT.reactor;
     parts.push(`<g transform="translate(${reactor.x*scale+featureOffsetX} ${reactor.y*scale}) scale(${scale})"><path data-reactor-silhouette="true" d="${REACTOR_OUTLINE}" fill="${pal.background}"/></g>`);
     const rx = (reactor.x + REACTOR_WIDTH/2)*scale+featureOffsetX, ry = (reactor.y + REACTOR_HEIGHT/2)*scale;
-    parts.push(text(rx, ry, String(ship.reactor.circles), 8, true, pal.text, 'middle'), text(rx, ry+7, `▷ ${ship.reactor.rules.match(/production\s*:\s*(\d+)/i)?.[1] ?? '?'}`, 4.5, true, pal.text, 'middle'));
+    parts.push(text(rx, ry, /(?:stats|profile) pending/i.test(ship.reactor.rules) ? '?' : String(ship.reactor.circles), 8, true, pal.text, 'middle'), text(rx, ry+7, `▷ ${ship.reactor.rules.match(/production\s*:\s*(\d+)/i)?.[1] ?? '?'}`, 4.5, true, pal.text, 'middle'));
     parts.push(outlineLabel('REACTOR', (reactor.x+REACTOR_WIDTH)*scale+featureOffsetX, ry, 'data-reactor-label="dark-sidebar"'));
     const crewSize = p.labelSize;
     const crewInk = measure.ink?.('CREW', crewSize, cp.titleWeight) ?? { ascent: crewSize*.75, descent: crewSize*.2 };
@@ -424,7 +429,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     parts.push(`<g data-quarters-panel="true">`
       + text(quartersCenter, quartersHeadingBaseline, 'QUARTERS', quartersHeadingSize, true, pal.text, 'middle', featureTracking)
       + `<rect data-quarters-token-area="true" x="${quartersSquareX}" y="${quartersSquareTop}" width="${quartersWidth}" height="${quartersSquareSize}" rx="${cornerRadius}" fill="${pal.background}"/>`
-      + text(quartersSquareX+1, quartersSquareTop+1+crewInk.ascent, `CREW: ${crewCapacityFromRules(ship.quarters.rules)}`, crewSize, true, pal.text));
+      + text(quartersSquareX+1, quartersSquareTop+1+crewInk.ascent, `CREW: ${/(?:stats|profile) pending/i.test(ship.quarters.rules) ? '?' : crewCapacityFromRules(ship.quarters.rules)}`, crewSize, true, pal.text));
     const medCount = Math.max(0, Math.min(2, ship.quarters.med_bay));
     const medTop = quartersSquareTop+(quartersSquareSize-medCount*medCell)/2;
     if (medCount) parts.push(`<rect data-medbay-token-area="true" x="${medX}" y="${quartersSquareTop}" width="${medCell}" height="${quartersSquareSize}" rx="${cornerRadius}" fill="${pal.background}"/>`);
@@ -478,17 +483,17 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
       }
       const firstSlot = ship.sections[column].findIndex(ref => ref.kind === 'slot');
       ship.sections[column].forEach((ref, j) => {
-        const fittedSlot = p.filled && j === firstSlot;
-        const sample = p.sample ? systemSamples(p.ship).find(s => s.id === p.sample)?.system : undefined;
+        const fittedSlot = source.fitting ? source.fitting === 'custom' && ref.kind === 'slot' && ref.selectedIndex != null : p.filled && j === firstSlot;
+        const sample = !source.ship && p.sample ? systemSamples(p.ship).find(s => s.id === p.sample)?.system : undefined;
         const system = ref.kind === 'system' ? ref.system : (fittedSlot ? sample : undefined) || ref.options[ref.selectedIndex ?? 0];
-        const height = system?.kind === 'engine' ? systemSize.engineHeight : systemSize.height;
+        const height = (ref.kind === 'slot' ? ref.options.some(option => option.kind === 'engine') : system?.kind === 'engine') ? systemSize.engineHeight : systemSize.height;
         const occupied = ref.kind === 'system' || (fittedSlot && !!system);
         // Empty and fitted slots now share continuous side bands.
         const extension = 0;
         if (p.markers) {
           parts.push(`<g data-console-bar="${occupied ? 'occupied' : 'empty'}" data-extension="${extension}" data-column="${column}"/>`);
         }
-        if (ref.kind === 'system' || fittedSlot) { if (system) parts.push(tile(system, column, x, y, `${column}-${j}`)); }
+        if (ref.kind === 'system' || fittedSlot) { if (system) parts.push(tile(system, column, x, y, `${column}-${j}`, height)); }
         else {
           const label = ref.label.toUpperCase();
           const ink = measure.ink?.(label, p.featureSize, cp.titleWeight) ?? { ascent: p.featureSize*.75, descent: p.featureSize*.2 };

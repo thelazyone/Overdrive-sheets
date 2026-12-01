@@ -1,3 +1,5 @@
+import { styledModularPages, type SheetColorMode } from './styledSheet';
+import { styledSheetJpeg } from './styledSheetExport';
 /**
  * Builds the ordered list of A5 sheets that goes into a print PDF.
  *
@@ -20,12 +22,14 @@ import { ShipSVG, type SheetMode } from "./ShipSVG";
 import { modularPagesFor } from "./modularTiles";
 
 /** Sheets a single ship contributes, before rasterising. */
-export function sheetCountForShip(ship: Ship, mode: SheetMode): number {
+export function sheetCountForShip(ship: Ship, mode: SheetMode, styled = false): number {
   if (mode !== "modular") return 1;
-  return 1 + modularPagesFor(ship).length;
+  return 1 + (styled ? styledModularPages(ship) : modularPagesFor(ship)).length;
 }
 
 export interface BuildPrintSheetsOptions extends OffscreenRasterOptions {
+  styled?: boolean;
+  color?: SheetColorMode;
   /** Called after each sheet is rasterised, for progress reporting. */
   matchModularHeight?: boolean;
   onProgress?: (done: number, total: number) => void;
@@ -36,7 +40,19 @@ export async function buildPrintSheetJpegs(
   mode: SheetMode,
   options: BuildPrintSheetsOptions = {},
 ): Promise<Blob[]> {
-  const { onProgress, matchModularHeight, ...rasterOptions } = options;
+  const { onProgress, matchModularHeight, styled, color = 'color', ...rasterOptions } = options;
+  if (styled) {
+    const total = ships.reduce((n, ship) => n+sheetCountForShip(ship, mode, true), 0);
+    const results: Blob[] = [];
+    for (const ship of ships) {
+      const pages = mode === 'modular' ? styledModularPages(ship) : [];
+      for (const page of [undefined, ...pages]) {
+        results.push(await styledSheetJpeg(ship, mode, color, page, options.targetWidthPx, options.jpegQuality));
+        onProgress?.(results.length, total);
+      }
+    }
+    return results;
+  }
 
   const total = ships.reduce((n, s) => n + sheetCountForShip(s, mode), 0);
   const blobs: Blob[] = [];

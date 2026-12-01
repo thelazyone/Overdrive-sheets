@@ -9,6 +9,7 @@
   "scripts": {
     "report:charter": "tsx scripts/report-charter.ts",
     "test:charter": "tsx scripts/test-charter.ts",
+    "test:sheets": "tsx scripts/test-styled-sheets.ts",
     "test:studio": "tsx scripts/test-studio.ts",
     "test:decks": "tsx scripts/test-decks.ts",
     "desktop:build": "node electron/build.mjs",

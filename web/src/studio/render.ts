@@ -316,7 +316,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const bevelBottom = bevelTop + bevelHeight;
       const panelShape = `M ${textStart} ${panelTop} H ${edgeX} V ${bevelTop} L ${edgeX + protrusion} ${bevelBottom} V ${panelBottom} H ${textStart} Z`;
       // Parallel offset preserves the image margin perpendicular to the bevel.
-major       const gap = p.imageMargin;
+      const gap = p.imageMargin;
       const imageEdge = edgeX + gap;
       const offsetY = gap * (1 - Math.cos(angle)) / Math.sin(angle);
       const imageRight = w - m - panelInset;

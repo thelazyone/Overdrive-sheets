@@ -44,6 +44,31 @@ sheets have square corners. Headings use locally bundled Orbitron Bold and body
 copy uses the existing Titillium Web fonts. See `web/src/studio/README.md` for
 export behavior and implementation notes. No ship profiles or game rules change.
 
+### Shared console style
+
+The sheet builder enables **New console style** by default. Uncheck it to use
+its original renderer. The switch and Full color / Low color / Printer friendly
+selection persist locally, independently of saved ships and fleets. Both custom
+loadouts and modular class output use the selected style for previews, image/ZIP
+downloads, and fleet PDFs. Fit systems remains available for the original style;
+the shared style uses fixed physical slots.
+
+The new style calls `web/src/studio/console-render.ts` directly through
+`web/src/core/render/styledSheet.ts`; it is not a separately translated renderer.
+Future geometry, typography, symbol and default changes belong in Studio and
+flow through to sheets. The adapter supplies the actual edited ship and selected
+options, replacing Studio's sample fitting behavior. Blank selections stay empty;
+modular output leaves all interchangeable slots empty and keeps fixed systems.
+Module pages use the same column widths and slot heights in millimeters.
+`StyledSheetSVG.tsx` is only the preview wrapper, and `styledSheetExport.ts`
+rasterizes the same self-contained SVG with bundled fonts for JPEG/PDF output.
+The builder uses the shared default style; unsaved slider tweaks in a separate
+Studio browser tab are not imported automatically.
+
+Run `npm run test:sheets` in `web/` for loadout, print-mode, physical-size,
+pagination and catalog immutability checks. The legacy Python generator remains
+unchanged.
+
 ### Print modes
 
 “Print fleet” offers two ways to get a sheet onto paper:

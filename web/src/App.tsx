@@ -1,3 +1,6 @@
+import { StyledSheetSVG } from './core/render/StyledSheetSVG';
+import { styledModularPages, type SheetColorMode } from './core/render/styledSheet';
+import { styledSheetJpeg } from './core/render/styledSheetExport';
 import { statsPending } from "./presets/charterTemplates";
 /**
  * Two-pane editor shell.
@@ -233,6 +236,11 @@ export function App(): JSX.Element {
   /** Right-pane preview: finished sheet, or the modular console + cut-outs. */
   const [previewMode, setPreviewMode] = createSignal<SheetMode>("custom");
   const [matchModularHeight, setMatchModularHeight] = createSignal(true);
+  let savedSheetStyle: { enabled?: boolean; color?: SheetColorMode } = {};
+  try { savedSheetStyle = JSON.parse(localStorage.getItem('overdrive-sheet-style-v1') || '{}') || {}; } catch { /* Use defaults for invalid storage. */ }
+  const [styledSheets, setStyledSheets] = createSignal(savedSheetStyle.enabled !== false);
+  const [sheetColor, setSheetColor] = createSignal<SheetColorMode>(['color','print','low-color'].includes(savedSheetStyle.color || '') ? savedSheetStyle.color! : 'color');
+  createEffect(() => { try { localStorage.setItem('overdrive-sheet-style-v1', JSON.stringify({enabled: styledSheets(), color: sheetColor()})); } catch { /* In-memory controls still work. */ } });
   const [fleetPrintProgress, setFleetPrintProgress] = createSignal<
     { done: number; total: number } | null
   >(null);
@@ -415,14 +423,14 @@ export function App(): JSX.Element {
     try {
       if (mode === "modular") {
         const pages = await buildPrintSheetJpegs([t.ship], mode, {
-          matchModularHeight: matchModularHeight(), jpegQuality: 0.94,
+          matchModularHeight: matchModularHeight(), styled: styledSheets(), color: sheetColor(), jpegQuality: 0.94,
         });
         const archive = await imageArchive(pages.map((blob, index) => ({
           name: index === 0 ? `${name}_card.jpg` : `${name}_modules_${index}.jpg`, blob,
         })));
         triggerDownload(archive, `${name}_modular.zip`);
       } else {
-        const blob = await rasterizeShipSheetToJpegBlob();
+        const blob = styledSheets() ? await styledSheetJpeg(t.ship, mode, sheetColor()) : await rasterizeShipSheetToJpegBlob();
         triggerDownload(blob, name + ".jpg");
       }
       setError(null);
@@ -452,13 +460,14 @@ export function App(): JSX.Element {
   const modularPreviewPages = createMemo(() => {
     const t = activeTab();
     if (!t || previewMode() !== "modular" || !fontsReady()) return [];
-    return modularPagesFor(t.ship);
+    return styledSheets() ? styledModularPages(t.ship) : modularPagesFor(t.ship);
   });
 
   /** Warns when the fixed tile size no longer suits this ship's layout. */
   const modularPreviewNote = createMemo(() => {
     const t = activeTab();
     if (!t || previewMode() !== "modular" || !fontsReady()) return null;
+    if (styledSheets()) return null;
     const notes: string[] = [];
 
     const oversized = modularOversizedSystems(t.ship);
@@ -496,7 +505,7 @@ export function App(): JSX.Element {
     const mode = fleetPrintMode();
     return tabs()
       .filter((t) => fleetPrintInclude()[t.id] !== false)
-      .reduce((n, t) => n + sheetCountForShip(t.ship, mode), 0);
+      .reduce((n, t) => n + sheetCountForShip(t.ship, mode, styledSheets()), 0);
   };
 
   const onGenerateFleetPdf = async () => {
@@ -517,7 +526,7 @@ export function App(): JSX.Element {
         {
           containerWidthPx: 1200,
           targetWidthPx: sheetRasterWidthPxForFormat(format),
-          matchModularHeight: matchModularHeight(),
+          matchModularHeight: matchModularHeight(), styled: styledSheets(), color: sheetColor(),
           onProgress: (done, total) => setFleetPrintProgress({ done, total }),
         },
       );
@@ -698,7 +707,11 @@ export function App(): JSX.Element {
             >
               {previewMode() === "modular" ? "Modular: ON" : "Modular: off"}
             </button>
-            <button type="button" classList={{ "mode-toggle": true, active: !matchModularHeight() }}
+            <label class="mode-toggle"><input type="checkbox" checked={styledSheets()} onChange={e => setStyledSheets(e.currentTarget.checked)}/> New console style</label>
+            <Show when={styledSheets()}><select aria-label="Sheet color mode" value={sheetColor()} onChange={e => setSheetColor(e.currentTarget.value as SheetColorMode)}>
+              <option value="color">Full color</option><option value="low-color">Low color</option><option value="print">Printer friendly</option>
+            </select></Show>
+            <button disabled={styledSheets()} type="button" classList={{ "mode-toggle": true, active: !matchModularHeight() }}
               aria-pressed={!matchModularHeight()}
               title="Fit systems to their contents; when off, keep standard modular tile sizes"
               onClick={() => setMatchModularHeight(value => !value)}>
@@ -797,25 +810,29 @@ export function App(): JSX.Element {
             rasterizes whatever that selector finds. */}
         <div class="ship-preview-wrapper">
           <Show when={fontsReady()}>
-            <ShipSVG
+            <Show when={styledSheets()} fallback={            <ShipSVG
               ship={activeTab()!.ship}
               responsive
               mode={previewMode()}
               matchModularHeight={matchModularHeight()}
-            />
+            />}>
+              <StyledSheetSVG ship={activeTab()!.ship} mode={previewMode()} color={sheetColor()}/>
+            </Show>
           </Show>
         </div>
         <Show when={fontsReady() && previewMode() === "modular"}>
           <For each={modularPreviewPages()}>
             {(page, i) => (
               <div class="modular-tiles-preview">
-                <ModularTilesSVG
+                <Show when={styledSheets()} fallback={                <ModularTilesSVG
                   page={page}
                   shipName={activeTab()!.ship.name}
                   pageIndex={i()}
                   pageCount={modularPreviewPages().length}
                   responsive
-                />
+                />}>
+                  <StyledSheetSVG ship={activeTab()!.ship} mode="modular" color={sheetColor()} page={page}/>
+                </Show>
               </div>
             )}
           </For>
