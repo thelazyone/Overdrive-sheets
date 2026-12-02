@@ -270,3 +270,20 @@
 .sidebar-mode-dock .toolbar-modes-row { flex-direction: column; gap: 12px; }
 .preview-switch-row { display: flex; justify-content: center; gap: 28px; }
 .sidebar-mode-dock .color-mode-switch { flex: 0 0 auto; width: 290px; }
+/* One measured picker width for every slot, retained in modular mode. */
+.system-picker-sizer { position: fixed; visibility: hidden; pointer-events: none; width: max-content; font: 700 11px Orbitron,sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.app .system-row .row-picker {
+  width: var(--system-picker-width,190px); flex: 0 0 var(--system-picker-width,190px);
+  max-width: calc(100% - 85px); min-width: 0; margin-left: auto;
+  height: 28px; padding: 5px 28px 5px 10px;
+  appearance: none; border: 0; background-color: var(--shell-light); color: var(--shell-black);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1L5 5L9 1' fill='none' stroke='%23080909' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-position: right 9px center; background-repeat: no-repeat; background-size: 10px 6px;
+  text-align: left;
+}
+.app .system-row .row-picker-modular { display: flex; align-items: center; background-image: none; cursor: default; }
+.app .system-row.is-slot .name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* Center fitted selections and modular labels within the same reserved text area. */
+.app .system-row .row-picker { text-align: center; text-align-last: center; }
+.app .system-row .row-picker-modular { justify-content: center; }
+.app .system-row .row-picker-modular { padding-inline: 10px; }

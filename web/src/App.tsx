@@ -734,6 +734,7 @@ export function App(): JSX.Element {
         >
           <SectionList
             ship={activeTab()!.ship}
+            modular={previewMode() === 'modular'}
             customize={!!activeTab()?.customize}
             selected={activeTab()?.selected ?? null}
             onSelect={onRowClick}
@@ -993,6 +994,7 @@ type OnSelect = (path: string, sysRef: SystemRef) => void;
 
 interface SectionListProps {
   ship: Ship;
+  modular: boolean;
   customize: boolean;
   selected: string | null;
   onSelect: OnSelect;
@@ -1000,7 +1002,16 @@ interface SectionListProps {
 }
 
 function SectionList(props: SectionListProps) {
+  let pickerSizer!: HTMLDivElement;
+  const [pickerWidth, setPickerWidth] = createSignal(190);
+  createEffect(() => {
+    const observer = new ResizeObserver(() => setPickerWidth(Math.ceil(pickerSizer.getBoundingClientRect().width)+40));
+    observer.observe(pickerSizer);
+    onCleanup(() => observer.disconnect());
+  });
+  const names = () => ['ASTEROID BUSTER', ...Object.values(props.ship.sections).flatMap(refs => refs.flatMap(ref => ref.kind === 'slot' ? ref.options.map(option => option.name.toUpperCase()) : []))];
   const rowCommon = () => ({
+    modular: props.modular,
     customize: props.customize,
     selected: props.selected,
     onSelect: props.onSelect,
@@ -1008,7 +1019,8 @@ function SectionList(props: SectionListProps) {
   });
 
   return (
-    <>
+    <div class="system-groups" style={{'--system-picker-width': `${pickerWidth()}px`}}>
+      <div ref={pickerSizer} class="system-picker-sizer" aria-hidden="true"><For each={names()}>{name => <div>{name}</div>}</For></div>
       <SectionGroup
         title="LEFT"
         refs={props.ship.sections.left}
@@ -1027,11 +1039,12 @@ function SectionList(props: SectionListProps) {
         section="right"
         {...rowCommon()}
       />
-    </>
+    </div>
   );
 }
 
 function SectionGroup(props: {
+  modular: boolean;
   title: string;
   section: "left" | "core" | "right";
   refs: SystemRef[];
@@ -1047,6 +1060,7 @@ function SectionGroup(props: {
       <For each={props.refs}>
         {(r, i) => (
           <SystemRow
+            modular={props.modular}
             id={`sections.${props.section}[${i()}]`}
             sysRef={r}
             customize={props.customize}
@@ -1084,6 +1098,7 @@ function formatSlotRowLabel(
 
 
 function SystemRow(props: {
+  modular?: boolean;
   id: string;
   sysRef: SystemRef;
   customize: boolean;
@@ -1160,6 +1175,7 @@ function SystemRow(props: {
       <span class="name">{label()}</span>
       <Show when={props.sysRef.kind === "slot" ? props.sysRef : null}>
         {(slot) => (
+          <Show when={!props.modular} fallback={<span class="row-picker row-picker-modular">MODULAR</span>}>
           <select
             class="row-picker"
             value={
@@ -1181,6 +1197,7 @@ function SystemRow(props: {
               )}
             </For>
           </select>
+          </Show>
         )}
       </Show>
     </div>
