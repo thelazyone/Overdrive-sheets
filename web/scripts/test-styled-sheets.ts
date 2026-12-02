@@ -17,6 +17,15 @@ for (const entry of consoleShips) {
       assert.ok(result.svg.includes('ADAPTER TEST &amp; SHIP'));
       assert.doesNotMatch(result.svg,/NaN|Infinity|undefined/);
       assert.equal(result.width,210); assert.equal(result.height,148);
+      for (const layout of result.svg.matchAll(/data-column-layout="(left|core|right)" data-stack-top="([^"]+)" data-stack-height="([^"]+)" data-bottom-limit="([^"]+)"/g)) {
+        const [,column,topValue,heightValue,limitValue] = layout;
+        const top = Number(topValue), height = Number(heightValue), limit = Number(limitValue);
+        if (column !== 'left' || 75+height/2 <= limit) {
+          assert.ok(Math.abs(top+height/2-75)<1e-8, `${entry.id} ${column}: stack centered in frame`);
+        } else {
+          assert.ok(Math.abs(top+height-limit)<1e-8, `${entry.id}: left stack clears quarters`);
+        }
+      }
     }
     const pages = styledModularPages(ship), widths = consoleSystemGeometry(sheetDesign().console.railInset).widths;
     assert.equal(pages.flat().length,collectModularTiles(ship).length);

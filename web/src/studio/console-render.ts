@@ -467,13 +467,23 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const columnStart = frameLeft-p.railInset;
     const boardingCenter = columnStart + geometry.widths.left/2;
     parts.push(`<g data-edge-band="boarding" data-label-width="${edgeLabelWidth}">` + taperedBox(boardingCenter-edgeLabelWidth/2, -b, edgeLabelWidth, boardingBottom+b, 'bottom', organizerFill) + text(boardingCenter, boardingBaseline, 'BOARDING', p.featureSize, true, onLight, 'middle') + '</g>');
-    const tops = [43, 35, 51];
     const connectingBands: { column: string; side: string; x: number; top: number; bottom: number }[] = [];
     const railJunctions: string[] = [];
     const continuousRails: string[] = [];
-    (['left', 'core', 'right'] as const).forEach((column, i) => {
-      let y = tops[i]; const x = columnStart + geometry.offsets[column], columnWidth = geometry.widths[column];
+    (['left', 'core', 'right'] as const).forEach(column => {
+      const x = columnStart + geometry.offsets[column], columnWidth = geometry.widths[column];
       const bandPadding = 1.5;
+      const heights = ship.sections[column].map(ref => (ref.kind === 'slot'
+        ? ref.options.some(option => option.kind === 'engine')
+        : ref.system.kind === 'engine') ? systemSize.engineHeight : systemSize.height);
+      const stackHeight = heights.reduce((sum, height) => sum+height, 0) + Math.max(0, heights.length-1);
+      const minTop = frameTop+quartersGap+bandPadding;
+      const bottomLimit = (column === 'left' ? quartersTop : frameBottom)-quartersGap-bandPadding;
+      // All stacks share the frame's center; only the quarters constrain the left one.
+      const centeredTop = (frameTop+frameBottom-stackHeight)/2;
+      const stackTop = Math.max(minTop, Math.min(centeredTop, bottomLimit-stackHeight));
+      let y = stackTop;
+      parts.push(`<g data-column-layout="${column}" data-stack-top="${stackTop}" data-stack-height="${stackHeight}" data-bottom-limit="${bottomLimit}"/>`);
       for (const [side, railX] of [['left', x+p.railInset], ['right', x+columnWidth-p.railInset]] as const) {
         const outer = (column === 'left' && side === 'left') || (column === 'right' && side === 'right');
         continuousRails.push(`<path data-continuous-rails="${column}" data-rail-edge="${outer ? 'outer' : 'inner'}" d="M${railX} ${outer ? -b : frameTop}V${column === 'left' && side === 'left' ? quartersTop-quartersGap : outer || (column === 'core' && side === 'left') || (column === 'left' && side === 'right') ? h+b : frameBottom}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`);
@@ -489,7 +499,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
         const fittedSlot = source.fitting ? source.fitting === 'custom' && ref.kind === 'slot' && ref.selectedIndex != null : p.filled && j === firstSlot;
         const sample = !source.ship && p.sample ? systemSamples(p.ship).find(s => s.id === p.sample)?.system : undefined;
         const system = ref.kind === 'system' ? ref.system : (fittedSlot ? sample : undefined) || ref.options[ref.selectedIndex ?? 0];
-        const height = (ref.kind === 'slot' ? ref.options.some(option => option.kind === 'engine') : system?.kind === 'engine') ? systemSize.engineHeight : systemSize.height;
+        const height = heights[j];
         const occupied = ref.kind === 'system' || (fittedSlot && !!system);
         // Empty and fitted slots now share continuous side bands.
         const extension = 0;
@@ -554,8 +564,8 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
         }
         y += height + 1;
       });
-      if (p.markers) for (const side of column === 'core' ? ['left', 'right'] : [column]) connectingBands.push({ column, side, x: x+(side === 'left' ? p.railInset : columnWidth-p.railInset-p.markerWidth), top: tops[i]-bandPadding, bottom: y-1+bandPadding });
-      if (y > 136) warnings.push(`${column}: systems extend into the lower console area.`);
+      if (p.markers && heights.length) for (const side of column === 'core' ? ['left', 'right'] : [column]) connectingBands.push({ column, side, x: x+(side === 'left' ? p.railInset : columnWidth-p.railInset-p.markerWidth), top: stackTop-bandPadding, bottom: y-1+bandPadding });
+      if (stackTop+stackHeight > bottomLimit) warnings.push(`${column}: systems extend into the lower console area.`);
     });
     // Continuous bands are single SVG contours, without masking or overpainted cutouts.
     const bands = connectingBands.map(band => {
