@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { App } from "./App";
 import "./core/render/fonts.css";
 import "./styles.css";
+import "./sheet-shell.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root not found");

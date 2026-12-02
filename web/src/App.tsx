@@ -1,3 +1,4 @@
+import { SheetShellFrame, ShellSeparator } from './SheetShellFrame';
 import { StyledSheetSVG } from './core/render/StyledSheetSVG';
 import { styledModularPages, type SheetColorMode } from './core/render/styledSheet';
 import { styledSheetJpeg } from './core/render/styledSheetExport';
@@ -235,12 +236,16 @@ export function App(): JSX.Element {
   const [fleetPrintMode, setFleetPrintMode] = createSignal<SheetMode>("custom");
   /** Right-pane preview: finished sheet, or the modular console + cut-outs. */
   const [previewMode, setPreviewMode] = createSignal<SheetMode>("custom");
-  const [matchModularHeight, setMatchModularHeight] = createSignal(true);
-  let savedSheetStyle: { enabled?: boolean; color?: SheetColorMode } = {};
+  const matchModularHeight = () => true;
+  let savedSheetStyle: { enabled?: boolean; color?: SheetColorMode; bleed?: boolean } = {};
   try { savedSheetStyle = JSON.parse(localStorage.getItem('overdrive-sheet-style-v1') || '{}') || {}; } catch { /* Use defaults for invalid storage. */ }
-  const [styledSheets, setStyledSheets] = createSignal(savedSheetStyle.enabled !== false);
+  const styledSheets = () => true;
+  const [sheetWarnings, setSheetWarnings] = createSignal<Record<string, string[]>>({});
+  const reportSheetWarnings = (key: string, notes: string[]) => setSheetWarnings(previous => ({...previous, [key]: notes}));
+  const visibleSheetWarnings = () => [...new Set([...(sheetWarnings().console || []), ...(previewMode() === 'modular' ? modularPreviewPages().flatMap((_, i) => sheetWarnings()[`page-${i}`] || []) : [])])];
+  const [sheetBleed, setSheetBleed] = createSignal(savedSheetStyle.bleed === true);
   const [sheetColor, setSheetColor] = createSignal<SheetColorMode>(['color','print','low-color'].includes(savedSheetStyle.color || '') ? savedSheetStyle.color! : 'color');
-  createEffect(() => { try { localStorage.setItem('overdrive-sheet-style-v1', JSON.stringify({enabled: styledSheets(), color: sheetColor()})); } catch { /* In-memory controls still work. */ } });
+  createEffect(() => { try { localStorage.setItem('overdrive-sheet-style-v1', JSON.stringify({enabled: styledSheets(), color: sheetColor(), bleed: sheetBleed()})); } catch { /* In-memory controls still work. */ } });
   const [fleetPrintProgress, setFleetPrintProgress] = createSignal<
     { done: number; total: number } | null
   >(null);
@@ -460,7 +465,7 @@ export function App(): JSX.Element {
   const modularPreviewPages = createMemo(() => {
     const t = activeTab();
     if (!t || previewMode() !== "modular" || !fontsReady()) return [];
-    return styledSheets() ? styledModularPages(t.ship) : modularPagesFor(t.ship);
+    return styledSheets() ? styledModularPages(t.ship, undefined, sheetBleed()) : modularPagesFor(t.ship);
   });
 
   /** Warns when the fixed tile size no longer suits this ship's layout. */
@@ -620,7 +625,7 @@ export function App(): JSX.Element {
                     }}
                     title="Close this ship"
                   >
-                    ×
+                    X
                   </button>
                 </Show>
               </div>
@@ -635,6 +640,7 @@ export function App(): JSX.Element {
         >
           +
         </button>
+        <span class="fleet-junction-anchor" aria-hidden="true"/>
         <div class="ship-tab-fleet-tools">
           <label class="btn ship-tab-fleet-btn">
             Load fleet
@@ -670,63 +676,23 @@ export function App(): JSX.Element {
       </div>
 
       <div class="app-main">
+      <SheetShellFrame/>
       <div class="pane left-pane">
+        <ShipHeaderEditor
+          ship={activeTab()!.ship}
+          customize={!!activeTab()?.customize}
+          onChange={(patch) => setShip((s) => ({ ...s, ...patch }))}
+        />
         <div class="toolbar">
-          <div class="toolbar-row toolbar-title-row">
-            <h1>Overdrive Sheets</h1>
-            <a href="./studio/" style={{ "margin-left": "auto", color: "inherit" }}>Layout Studio ↗</a>
-          </div>
-          <div class="toolbar-row toolbar-modes-row">
-            <button
-              type="button"
-              classList={{ "mode-toggle": true, active: activeTab()?.customize }}
-              onClick={() => {
-                const id = activeTabId();
-                setTabs((ts) =>
-                  ts.map((tab) =>
-                    tab.id === id
-                      ? { ...tab, customize: !tab.customize }
-                      : tab,
-                  ),
-                );
-              }}
-              title="Toggle customize mode"
-            >
-              {activeTab()?.customize ? "Customize: ON" : "Customize: off"}
-            </button>
-            <button
-              type="button"
-              classList={{
-                "mode-toggle": true,
-                active: previewMode() === "modular",
-              }}
-              onClick={() =>
-                setPreviewMode((m) => (m === "modular" ? "custom" : "modular"))
-              }
-              title="Preview the modular class sheet: blank console + cut-out tiles"
-            >
-              {previewMode() === "modular" ? "Modular: ON" : "Modular: off"}
-            </button>
-            <label class="mode-toggle"><input type="checkbox" checked={styledSheets()} onChange={e => setStyledSheets(e.currentTarget.checked)}/> New console style</label>
-            <Show when={styledSheets()}><select aria-label="Sheet color mode" value={sheetColor()} onChange={e => setSheetColor(e.currentTarget.value as SheetColorMode)}>
-              <option value="color">Full color</option><option value="low-color">Low color</option><option value="print">Printer friendly</option>
-            </select></Show>
-            <button disabled={styledSheets()} type="button" classList={{ "mode-toggle": true, active: !matchModularHeight() }}
-              aria-pressed={!matchModularHeight()}
-              title="Fit systems to their contents; when off, keep standard modular tile sizes"
-              onClick={() => setMatchModularHeight(value => !value)}>
-              {matchModularHeight() ? "Fit systems: off" : "Fit systems: ON"}
-            </button>
-          </div>
           <div class="toolbar-row toolbar-template-row">
-            <label for="preset-select" class="toolbar-label">Template</label>
+            <label for="preset-select" class="toolbar-label">Vessel class</label>
             <select
               id="preset-select"
               value={activeTab()?.presetId ?? DEFAULT_PRESET_ID}
               onChange={(e) => applyPresetToActive(e.currentTarget.value)}
               title="Load preset"
             >
-              <For each={PRESETS}>{(p) => <option value={p.id}>{p.name}</option>}</For>
+              <For each={PRESETS}>{(p) => <option value={p.id}>{p.name.replace(/\s+(?:Freighter|Supply Tender|Utility Vessel|Gunship)(?=\s*·)/i, '').replace(/\s*·\s*Size\s*/i, ' - ')}</option>}</For>
             </select>
             <button
               type="button"
@@ -734,12 +700,12 @@ export function App(): JSX.Element {
               onClick={onReloadPreset}
               title="Reload template (discards customizations)"
             >
-              Reload
+              Clear
             </button>
           </div>
           <div class="toolbar-row toolbar-ship-actions-row">
             <label class="btn">
-              Load ship
+              Load
               <input
                 type="file"
                 accept="application/json,.json"
@@ -748,10 +714,10 @@ export function App(): JSX.Element {
               />
             </label>
             <button type="button" onClick={onDownloadShipJSON}>
-              Save ship
+              Save
             </button>
             <button type="button" onClick={onDownloadImage} disabled={imageDownloadBusy() || !fontsReady()}>
-              {imageDownloadBusy() ? "Preparing images…" : previewMode() === "modular" ? "Download Images (ZIP)" : "Download Image"}
+              {imageDownloadBusy() ? "Preparing…" : "Download"}
             </button>
           </div>
         </div>
@@ -760,11 +726,7 @@ export function App(): JSX.Element {
           <div class="error-banner">{error()}</div>
         </Show>
 
-        <ShipHeaderEditor
-          ship={activeTab()!.ship}
-          customize={!!activeTab()?.customize}
-          onChange={(patch) => setShip((s) => ({ ...s, ...patch }))}
-        />
+
 
         <div
           class="section-list"
@@ -800,12 +762,26 @@ export function App(): JSX.Element {
             </Show>
           </div>
         </Show>
+        <div class="sidebar-mode-dock"><ShellSeparator/>          <div class="toolbar-row toolbar-modes-row">
+            <div class="preview-switch-row"><label class="modular-switch"><input type="checkbox" role="switch" checked={previewMode() === 'modular'} onChange={e => setPreviewMode(e.currentTarget.checked ? 'modular' : 'custom')}/><span class="switch-track" aria-hidden="true"/><span>Modular</span></label><label class="modular-switch"><input type="checkbox" role="switch" checked={sheetBleed()} onChange={e => setSheetBleed(e.currentTarget.checked)}/><span class="switch-track" aria-hidden="true"/><span>Bleed</span></label></div>
+            <div class="color-mode-switch" role="radiogroup" aria-label="Sheet color mode" style={{'--selected-position': sheetColor() === 'color' ? 0 : sheetColor() === 'low-color' ? 1 : 2}}>
+              <span class="color-switch-thumb" aria-hidden="true"/>
+              <For each={[{value:'color',label:'Color',name:'Full color'}, {value:'low-color',label:'Low Color',name:'Low Color'}, {value:'print',label:'Print',name:'Printer friendly'}] as const}>{option =>
+                <label classList={{selected: sheetColor() === option.value}}>
+                  <input type="radio" name="sheet-color-mode" aria-label={option.name} value={option.value} checked={sheetColor() === option.value} onChange={() => setSheetColor(option.value)}/>
+                  <span>{option.label}</span>
+                </label>
+              }</For>
+            </div>
+          </div>
+</div>
       </div>
 
       <div
         class="pane right-pane"
         classList={{ "right-pane-modular": previewMode() === "modular" }}
       >
+        <div class="preview-scroll" classList={{"preview-scroll-modular": previewMode() === "modular"}}>
         {/* Keep this the FIRST .ship-preview-wrapper — "Download Image"
             rasterizes whatever that selector finds. */}
         <div class="ship-preview-wrapper">
@@ -816,7 +792,7 @@ export function App(): JSX.Element {
               mode={previewMode()}
               matchModularHeight={matchModularHeight()}
             />}>
-              <StyledSheetSVG ship={activeTab()!.ship} mode={previewMode()} color={sheetColor()}/>
+              <StyledSheetSVG ship={activeTab()!.ship} mode={previewMode()} color={sheetColor()} bleed={sheetBleed()} onWarnings={notes => reportSheetWarnings('console', notes)}/>
             </Show>
           </Show>
         </div>
@@ -831,7 +807,7 @@ export function App(): JSX.Element {
                   pageCount={modularPreviewPages().length}
                   responsive
                 />}>
-                  <StyledSheetSVG ship={activeTab()!.ship} mode="modular" color={sheetColor()} page={page}/>
+                  <StyledSheetSVG ship={activeTab()!.ship} mode="modular" color={sheetColor()} bleed={sheetBleed()} page={page} onWarnings={notes => reportSheetWarnings(`page-${i()}`, notes)}/>
                 </Show>
               </div>
             )}
@@ -840,6 +816,8 @@ export function App(): JSX.Element {
             <p class="modular-preview-note">{modularPreviewNote()}</p>
           </Show>
         </Show>
+        </div>
+        <Show when={visibleSheetWarnings().length}><aside class="sheet-layout-status" aria-label="Layout notes" role="status"><span>Layout notes</span><For each={visibleSheetWarnings()}>{note => <p>{note}</p>}</For></aside></Show>
       </div>
       </div>
 
@@ -957,15 +935,29 @@ function ShipHeaderEditor(props: {
   customize: boolean;
   onChange: (patch: Partial<Ship>) => void;
 }) {
+  const [nameFocused, setNameFocused] = createSignal(false);
+  const [nameAtEnd, setNameAtEnd] = createSignal(true);
+  const [nameScroll, setNameScroll] = createSignal(0);
+  const trackNameCaret = (input: HTMLInputElement) => {
+    setNameAtEnd(input.selectionStart === input.value.length && input.selectionEnd === input.value.length);
+    setNameScroll(input.scrollLeft);
+  };
   return (
     <div class="ship-header">
       <label class="field">
-        <span class="field-label">Name</span>
-        <input
-          type="text"
-          value={props.ship.name}
-          onInput={(e) => props.onChange({ name: e.currentTarget.value })}
-        />
+        <span class="field-label">Vessel name</span>
+        <span class="vessel-name-entry" classList={{'underscore-caret': !nameFocused() || nameAtEnd()}}>
+          <input
+            type="text"
+            value={props.ship.name}
+            onFocus={e => { setNameFocused(true); trackNameCaret(e.currentTarget); }}
+            onBlur={() => setNameFocused(false)}
+            onSelect={e => trackNameCaret(e.currentTarget)}
+            onScroll={e => setNameScroll(e.currentTarget.scrollLeft)}
+            onInput={e => { props.onChange({ name: e.currentTarget.value }); trackNameCaret(e.currentTarget); }}
+          />
+          <span class="vessel-name-caret-mirror" aria-hidden="true"><span style={{transform: `translateX(-${nameScroll()}px)`}}><span class="vessel-name-ghost">{props.ship.name}</span><span class="vessel-name-underscore">_</span></span></span>
+        </span>
       </label>
 
       <Show when={props.customize}>
@@ -1017,12 +1009,6 @@ function SectionList(props: SectionListProps) {
 
   return (
     <>
-      <div class="section-group section-group-divider">
-        <h2 class="section-heading">SHIP FEATURES</h2>
-        <p><strong>Reactor</strong> — {props.ship.reactor.rules}</p>
-        <p><strong>Quarters</strong> — {props.ship.quarters.rules} {!statsPending(props.ship.quarters.rules) && <>· Med bay: {props.ship.quarters.med_bay}</>}</p>
-        <p><strong>Shields</strong> — {statsPending(props.ship.shields.rules) ? "Stats pending." : `Front: ${props.ship.shields.front.join(", ")} · Rear: ${props.ship.shields.rear.join(", ")}`}</p>
-      </div>
       <SectionGroup
         title="LEFT"
         refs={props.ship.sections.left}
@@ -1056,6 +1042,7 @@ function SectionGroup(props: {
 }) {
   return (
     <div class="section-group section-group-divider">
+      <ShellSeparator/>
       <h2 class="section-heading">{props.title}</h2>
       <For each={props.refs}>
         {(r, i) => (
@@ -1092,7 +1079,7 @@ function formatSlotRowLabel(
     slot.label.trim() ||
     (canonicalFallback?.trim() ?? "") ||
     "Unlabeled";
-  return `${base} slot (${slot.options.length})`;
+  return base;
 }
 
 
@@ -1131,7 +1118,7 @@ function SystemRow(props: {
     return inferSlotKind(props.sysRef) ?? props.canonicalKind ?? "—";
   };
 
-  // Slots: preset/editor `label` + " slot " + option count. Inline systems: name.
+  // Slots: label and option count. Inline systems: name.
   const label = (): string => {
     if (props.sysRef.kind === "slot") {
       return formatSlotRowLabel(props.sysRef, props.canonicalLabel);
@@ -1169,7 +1156,7 @@ function SystemRow(props: {
 
   return (
     <div class={classes()} onClick={onRowClick}>
-      <span class="kind">{badge()}</span>
+      <Show when={badge() !== "generic" && badge().toLowerCase() !== label().trim().toLowerCase()}><span class="kind">{badge()}</span></Show>
       <span class="name">{label()}</span>
       <Show when={props.sysRef.kind === "slot" ? props.sysRef : null}>
         {(slot) => (

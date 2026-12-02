@@ -354,8 +354,7 @@ const straightSVG = renderCard(straightObject, assets, measure).svg;
 const straightImage = straightSVG.match(/<mask id="card-art-cutout"[^>]* x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/)!;
 assert.deepEqual(straightImage.slice(1), objectiveImage.slice(1), 'Disabling protrusion keeps the wider image bounds');
 const straightEdge = straightSVG.match(/data-text-bevel="true" d="([^"]+)"/)![1];
-const edgeVertices = straightEdge.match(/H ([^ ]+) V [^ ]+ L ([^ ]+)/)!;
-assert.equal(edgeVertices[1], edgeVertices[2], 'Disabled protrusion has a straight vertical edge');
+assert.equal((straightEdge.match(/A/g) || []).length, 4, 'Disabled protrusion is a rounded rectangle without bevel vertices');
 
 assert.ok(Math.abs(+objectiveImage[1] - +textPanel[1] - +textPanel[3] - objectiveDesign.parameters.imageMargin + bevelExtension) < 1e-8);
 assert.equal(textPanel[5], objectiveDesign.palettes.color.accent);
@@ -532,4 +531,16 @@ for (const format of ['poker', 'tarot'] as const) {
   assert.ok(Math.abs(stroke*unit-.3)<1e-8, 'Global line thickness stays constant across printed card formats');
   const badgeRadius = Number(rendered.svg.match(/data-decoration-box="0" rx="([^"]+)"/)![1]);
   assert.ok(Math.abs(badgeRadius*unit-.5)<1e-8, 'Shared rounding stays constant across printed card formats');
+}
+
+for (const layout of ['character','objective','overdrive','vessel'] as const) {
+  const card = newDesign(); card.layout = layout; card.console.cornerRadius = .3;
+  const rendered = renderCard(card, assets, measure).svg;
+  const expectedRadius = .3 * 1000 / Math.max(dimensions(card).width, dimensions(card).height);
+  const imagePath = rendered.match(/data-rounded-image-frame="true" d="([^"]+)"/);
+  assert.ok(imagePath, `${layout} has a shared image frame`);
+  assert.ok(imagePath[1].includes(`A${expectedRadius} ${expectedRadius}`), `${layout} uses the physical shared image radius`);
+  if (layout === 'objective') assert.ok(rendered.match(/data-text-bevel="true" d="([^"]+)"/)![1].includes(`A${expectedRadius} ${expectedRadius}`));
+  card.console.cornerRadius = 0;
+  assert.ok(!renderCard(card, assets, measure).svg.match(/data-rounded-image-frame="true" d="([^"]+)"/)![1].includes('A'));
 }

@@ -15,7 +15,7 @@ import { consoleShip, systemSamples, systemSize, consoleSystemGeometry, CARD_UNI
 
 const esc = (v: string) => v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, ' ').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
 export type ConsoleTilePlacement = { system: System; column: 'left' | 'core' | 'right'; x: number; y: number; height?: number };
-export type ConsoleRenderSource = { ship?: Ship; fitting?: 'custom' | 'modular'; tiles?: ConsoleTilePlacement[] };
+export type ConsoleRenderSource = { ship?: Ship; fitting?: 'custom' | 'modular'; tiles?: ConsoleTilePlacement[]; tileBleed?: number };
 export function renderConsole(d: Design, assets: Assets, measure: Measure, prefix = 'console', bleed = false, systemsOnly = false, source: ConsoleRenderSource = {}) {
   const p = d.console, pal = d.palettes[d.mode === 'color' ? 'color' : 'print'], entry = consoleShip(source.ship?.presetId || p.ship), ship = source.ship || entry.ship;
   const geometry = consoleSystemGeometry(p.railInset);
@@ -93,18 +93,19 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const damageGutter = damageSymbols.length ? damageIconSize+1.2 : 0;
     const left = panelLeft+innerPadding, contentRight = panelRight-innerPadding-damageGutter;
     const clip = `${prefix}-${id}`;
-    let out = `<g transform="translate(${x} ${y})" data-system="${esc(system.name)}" data-column="${column}"><defs><clipPath id="${clip}"><rect width="${tw}" height="${th}"/></clipPath></defs><g clip-path="url(#${clip})">`;
+    const tileBleed = source.tiles ? source.tileBleed || 0 : 0;
+    let out = `<g transform="translate(${x} ${y})" data-system="${esc(system.name)}" data-column="${column}"><defs><clipPath id="${clip}"><rect x="${-tileBleed}" y="${-tileBleed}" width="${tw+2*tileBleed}" height="${th+2*tileBleed}"/></clipPath></defs><g clip-path="url(#${clip})">`;
     // Paint a solid tile background; continuous bands are drawn once above it.
     const bandSides = column === 'core' ? ['left', 'right'] : [column];
     const bandXs = bandSides.map(side => side === 'left' ? inset : right-p.markerWidth);
-    out += rect(0, 0, tw, th, pal.background);
-    if ((systemsOnly || source.tiles) && p.markers) for (const bx of bandXs) out += rect(bx, 0, p.markerWidth, th, pal.light);
+    out += rect(-tileBleed, -tileBleed, tw+2*tileBleed, th+2*tileBleed, pal.background);
+    if ((systemsOnly || source.tiles) && p.markers) for (const bx of bandXs) out += rect(bx, -tileBleed, p.markerWidth, th+2*tileBleed, pal.light);
     const panelToken = `<!--${clip}-content-panel-->`;
     out += panelToken;
     const trackerCutouts: string[] = [];
     const railMaskToken = `<!--${clip}-rail-mask-->`;
-    out += `<defs><mask id="${clip}-rail-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${tw}" height="${th}">${rect(0, 0, tw, th, '#ffffff')}${railMaskToken}</mask></defs><g mask="url(#${clip}-rail-mask)">`;
-    if (systemsOnly || source.tiles) out += `<path d="M${inset} 0V${th}M${right} 0V${th}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`;
+    out += `<defs><mask id="${clip}-rail-mask" maskUnits="userSpaceOnUse" x="${-tileBleed}" y="${-tileBleed}" width="${tw+2*tileBleed}" height="${th+2*tileBleed}">${rect(-tileBleed, -tileBleed, tw+2*tileBleed, th+2*tileBleed, '#ffffff')}${railMaskToken}</mask></defs><g mask="url(#${clip}-rail-mask)">`;
+    if (systemsOnly || source.tiles) out += `<path d="M${inset} ${-tileBleed}V${th+tileBleed}M${right} ${-tileBleed}V${th+tileBleed}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`;
     out += `<path data-system-top-rail="true" d="M${railStart} ${top}H${railEnd}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`;
     out += '</g>';
     let crossRailMask = '';
@@ -295,9 +296,11 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const panel = `<g data-system-content-panel="true" data-panel-column="${column}" data-margin-left="${margins.left}" data-margin-right="${margins.right}" data-panel-height="${panelBottom-panelTop}">${panelShape}</g>`;
     return out.replace(panelToken, panel) + '</g></g>';
   }
-  parts.push(rect(-b, -b, w+2*b, h+2*b, pal.background));
+  parts.push(rect(-b, -b, w+2*b, h+2*b, source.tiles ? '#ffffff' : pal.background));
   if (source.tiles) {
-    source.tiles.forEach((placed, i) => parts.push(tile(placed.system, placed.column, placed.x, placed.y, `module-${i}`, placed.height)));
+    source.tiles.forEach((placed, i) => {
+      parts.push(tile(placed.system, placed.column, placed.x, placed.y, `module-${i}`, placed.height));
+    });
   } else if (systemsOnly) {
     const samples = systemSamples(p.ship), sample = samples.find(s => s.id === p.sample) || samples[0];
     if (sample) (['left', 'core', 'right'] as const).forEach((column, i) => parts.push(tile(sample.system, column, 15 + geometry.offsets[column], 4, `sample-${i}`)));

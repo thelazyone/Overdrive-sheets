@@ -180,7 +180,8 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     if (d.mode !== 'color') return;
     width = Math.max(1, width); height = Math.max(1, height);
     parts.push(`<mask id="${prefix}-art-cutout" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${width}" height="${height}" style="mask-type:luminance">${rect(x, y, width, height, '#ffffff')}<path d="${artworkCutout}" fill="#000000" stroke="#000000" stroke-width="${2 * p.imageMargin}" stroke-linejoin="miter"/></mask><g data-image-frame="true" mask="url(#${prefix}-art-cutout)">`);
-    if (panelCutout) parts.push(`<clipPath id="${prefix}-panel-image-clip"><path d="${panelCutout}"/></clipPath><g clip-path="url(#${prefix}-panel-image-clip)">`);
+    const imageOutline = panelCutout || roundedContour([[x,y],[x+width,y],[x+width,y+height],[x,y+height]], detailRadius, {w,h,b});
+    parts.push(`<clipPath id="${prefix}-panel-image-clip"><path data-rounded-image-frame="true" d="${imageOutline}"/></clipPath><g clip-path="url(#${prefix}-panel-image-clip)">`);
     // A light placeholder under loaded artwork leaks through antialiased edges.
     if (!c.artwork && d.layout !== 'vessel') parts.push(rect(x, y, width, height, pal.light));
     const vesselPNG = d.layout === 'vessel' && c.artwork.startsWith('data:image/png;');
@@ -195,7 +196,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     // clips it, after translation, rotation and zoom have been applied.
     const aspect = sourceSize ? 'none' : `${c.imageHorizontal === 'right' ? 'xMax' : c.imageHorizontal === 'left' ? 'xMin' : 'xMid'}${c.imagePosition < 34 ? 'YMin' : c.imagePosition > 66 ? 'YMax' : 'YMid'} ${vesselPNG && c.imageFit !== 'cover' ? 'meet' : 'slice'}`;
     if (c.artwork) parts.push(`<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" overflow="hidden"><image transform="translate(${width * c.imageOffsetX / 100} ${height * c.imageOffsetY / 100}) rotate(${c.imageRotation} ${width / 2} ${height / 2}) translate(${anchorX * (1 - zoom)} ${anchorY * (1 - zoom)}) scale(${zoom})" ${vesselPNG ? 'data-vessel-linework="true"' : ''} ${invertLinework ? `filter="url(#${prefix}-linework-invert)"` : ''} href="${c.artwork}" x="${placed.x}" y="${placed.y}" width="${placed.width}" height="${placed.height}" preserveAspectRatio="${aspect}"/></svg>`);
-    if (panelCutout) parts.push('</g>');
+    parts.push('</g>');
     parts.push('</g>');
   }
   parts.push(rect(-b, -b, w + b * 2, h + b * 2, pal.background));
@@ -314,13 +315,13 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const edgeX = textStart + textWidth - extension / 2;
       const bevelTop = panelTop + panelHeight * 2 / 3 - bevelHeight / 2;
       const bevelBottom = bevelTop + bevelHeight;
-      const panelShape = `M ${textStart} ${panelTop} H ${edgeX} V ${bevelTop} L ${edgeX + protrusion} ${bevelBottom} V ${panelBottom} H ${textStart} Z`;
+      const panelShape = roundedContour(protrusion ? [[textStart,panelTop],[edgeX,panelTop],[edgeX,bevelTop],[edgeX+protrusion,bevelBottom],[edgeX+protrusion,panelBottom],[textStart,panelBottom]] : [[textStart,panelTop],[edgeX,panelTop],[edgeX,panelBottom],[textStart,panelBottom]], detailRadius);
       // Parallel offset preserves the image margin perpendicular to the bevel.
       const gap = p.imageMargin;
       const imageEdge = edgeX + gap;
       const offsetY = gap * (1 - Math.cos(angle)) / Math.sin(angle);
       const imageRight = w - m - panelInset;
-      panelCutout = `M ${imageEdge} ${panelTop} H ${imageRight} V ${panelBottom} H ${imageEdge + protrusion} V ${bevelBottom - offsetY} L ${imageEdge} ${bevelTop - offsetY} Z`;
+      panelCutout = roundedContour(protrusion ? [[imageEdge,panelTop],[imageRight,panelTop],[imageRight,panelBottom],[imageEdge+protrusion,panelBottom],[imageEdge+protrusion,bevelBottom-offsetY],[imageEdge,bevelTop-offsetY]] : [[imageEdge,panelTop],[imageRight,panelTop],[imageRight,panelBottom],[imageEdge,panelBottom]], detailRadius);
       parts.push(`<mask id="${prefix}-text-cutout" maskUnits="userSpaceOnUse" x="${textStart}" y="${panelTop}" width="${textWidth + extension / 2}" height="${panelHeight}" style="mask-type:luminance"><path data-text-bevel="true" d="${panelShape}" fill="#ffffff"/><path d="${shape}" fill="#000000" stroke="#000000" stroke-width="${2 * p.imageMargin}" stroke-linejoin="miter"/></mask>`);
       parts.push(rect(textStart, panelTop, textWidth + extension / 2, panelHeight, panelColor, `data-text-frame="true" mask="url(#${prefix}-text-cutout)"`));
       const textTop = Math.max(panelTop, bandBottom + p.imageMargin) + p.textFrameMargin;
