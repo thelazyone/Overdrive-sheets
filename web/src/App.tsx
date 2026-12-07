@@ -70,6 +70,7 @@ import {
 import { MODULAR_MAX_SLOTS_PER_COLUMN } from "./core/render/sheetLayout";
 import {
   buildFleetPdfFromJpegs,
+  fleetPdfPageGeometry,
   sheetRasterWidthPxForFormat,
   type FleetPdfPageFormat,
 } from "./core/render/exportFleetPdf";
@@ -446,6 +447,12 @@ export function App(): JSX.Element {
     }
   };
 
+  const [fleetCropPage, setFleetCropPage] = createSignal(false);
+  const [fleetPagePercent, setFleetPagePercent] = createSignal(91);
+  const fleetPageGeometry = () => {
+    try { return fleetPdfPageGeometry(fleetPrintFormat(), {cropPage:fleetCropPage(), pageScalePercent:fleetPagePercent()}); }
+    catch { return undefined; }
+  };
   const openFleetPrintDialog = () => {
     const next: Record<string, boolean> = {};
     for (const t of tabs()) next[t.id] = true;
@@ -535,7 +542,7 @@ export function App(): JSX.Element {
           onProgress: (done, total) => setFleetPrintProgress({ done, total }),
         },
       );
-      const pdf = await buildFleetPdfFromJpegs(blobs, format);
+      const pdf = await buildFleetPdfFromJpegs(blobs, format, 0, 1, {cropPage:fleetCropPage(), pageScalePercent:fleetPagePercent()});
       const suffix = mode === "modular" ? "_modular" : "";
       const filename =
         sel.length === 1
@@ -888,10 +895,21 @@ export function App(): JSX.Element {
                       setFleetPrintFormat(e.currentTarget.value as FleetPdfPageFormat)
                     }
                   >
-                    <option value="a4">A4 (210 × 297 mm)</option>
-                    <option value="letter">US Letter (8.5 × 11 in)</option>
+                    <option value="a4">A4 landscape · one console per page</option>
+                    <option value="letter">US Letter landscape · one console per page</option>
                   </select>
                 </label>
+                <label class="fleet-print-check-label">
+                  <input type="checkbox" checked={fleetCropPage()} disabled={fleetPrintBusy()} onChange={e => setFleetCropPage(e.currentTarget.checked)}/>
+                  Crop outer margins (printer compensation)
+                </label>
+                <Show when={fleetCropPage()}>
+                  <label class="fleet-print-format-label"><span>PDF page size (% of paper)</span>
+                    <input type="number" min="76" max="100" step="0.1" value={fleetPagePercent()} disabled={fleetPrintBusy()} onInput={e => setFleetPagePercent(e.currentTarget.valueAsNumber)}/>
+                  </label>
+                  <p class="fleet-print-mode-hint">Only the blank page border is cropped; the console stays A5. Use this when your printer automatically fits the PDF. 91% is a starting point for the previous printer’s roughly 9% shrinkage; adjust after measuring a print.</p>
+                </Show>
+                <p class="fleet-print-mode-hint">{fleetPageGeometry() ? `PDF page: ${fleetPageGeometry()!.width.toFixed(1)} × ${fleetPageGeometry()!.height.toFixed(1)} mm. One A5 console or tile sheet per page; artwork is not scaled.` : 'The page size must fit the unchanged A5 console.'}</p>
                 <div class="fleet-print-sheet-count">
                   {fleetPrintSheetCount()} sheet
                   {fleetPrintSheetCount() === 1 ? "" : "s"} to print
@@ -900,7 +918,7 @@ export function App(): JSX.Element {
                   <button
                     type="button"
                     class="fleet-print-primary"
-                    disabled={fleetPrintBusy()}
+                    disabled={fleetPrintBusy() || !fleetPageGeometry()}
                     onClick={onGenerateFleetPdf}
                   >
                     {fleetPrintBusy()

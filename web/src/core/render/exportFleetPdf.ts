@@ -4,14 +4,29 @@ import { SHEET_HEIGHT, SHEET_WIDTH } from "./constants";
 
 export type FleetPdfPageFormat = "a4" | "letter";
 
-/** Page size in mm (portrait). */
+/** Landscape paper leaves printer clearance around an unchanged A5 console. */
 const FORMAT_MM: Record<FleetPdfPageFormat, [number, number]> = {
-  a4: [210, 297],
-  letter: [215.9, 279.4],
+  a4: [297, 210],
+  letter: [279.4, 215.9],
 };
 
-function shipsPerPageForFormat(format: FleetPdfPageFormat): number {
-  return format === "a4" ? 2 : 1;
+function shipsPerPageForFormat(_format: FleetPdfPageFormat): number {
+  return 1;
+}
+
+export interface FleetPdfPageOptions {
+  cropPage?: boolean;
+  pageScalePercent?: number;
+}
+
+/** Crop blank paper only; never scale the console artwork. */
+export function fleetPdfPageGeometry(format: FleetPdfPageFormat, options: FleetPdfPageOptions = {}) {
+  const scale = options.cropPage ? (options.pageScalePercent ?? 91)/100 : 1;
+  if (!Number.isFinite(scale) || scale <= 0 || scale > 1) throw new Error("Page size must be greater than 0% and at most 100%.");
+  const [paperW, paperH] = FORMAT_MM[format];
+  const width = paperW*scale, height = paperH*scale;
+  const {drawW, drawH} = fitSizeInBox(width,height);
+  return {width,height,drawW,drawH,x:(width-drawW)/2,y:(height-drawH)/2};
 }
 
 /** Print resolution for embedded sheet images. */
@@ -77,14 +92,15 @@ function addImageCentered(
 }
 
 /**
- * Letter: one JPEG sheet per page (full printable area). A4: up to two stacked
- * per page; last page may have one.
+ * One unchanged A5 console or tile sheet per landscape page. Optional page
+ * cropping removes blank paper without scaling the image.
  */
 export async function buildFleetPdfFromJpegs(
   jpegBlobs: Blob[],
   format: FleetPdfPageFormat,
   marginMm = 0,
-  gapBetweenShipsMm = 1,
+  _gapBetweenShipsMm = 1,
+  options: FleetPdfPageOptions = {},
 ): Promise<Blob> {
   if (jpegBlobs.length === 0) {
     throw new Error("No ship images to put in the PDF.");
@@ -92,11 +108,11 @@ export async function buildFleetPdfFromJpegs(
 
   const shipsPerPage = shipsPerPageForFormat(format);
 
-  const [pageW, pageH] = FORMAT_MM[format];
+  const {width: pageW, height: pageH} = fleetPdfPageGeometry(format, options);
   const doc = new jsPDF({
     unit: "mm",
     format: [pageW, pageH],
-    orientation: "portrait",
+    orientation: "landscape",
     compress: true,
   });
 
@@ -110,20 +126,8 @@ export async function buildFleetPdfFromJpegs(
 
     const slice = jpegBlobs.slice(i, i + shipsPerPage);
 
-    if (slice.length === 2) {
-      const slotH = (maxH - gapBetweenShipsMm) / 2;
-      const topY = marginMm;
-      const bottomY = marginMm + slotH + gapBetweenShipsMm;
-
-      const topUrl = await blobToDataUrl(slice[0]!);
-      addImageCentered(doc, topUrl, marginMm, topY, maxW, slotH);
-
-      const bottomUrl = await blobToDataUrl(slice[1]!);
-      addImageCentered(doc, bottomUrl, marginMm, bottomY, maxW, slotH);
-    } else {
-      const dataUrl = await blobToDataUrl(slice[0]!);
-      addImageCentered(doc, dataUrl, marginMm, marginMm, maxW, maxH);
-    }
+    const dataUrl = await blobToDataUrl(slice[0]!);
+    addImageCentered(doc, dataUrl, marginMm, marginMm, maxW, maxH);
   }
 
   return doc.output("blob");
