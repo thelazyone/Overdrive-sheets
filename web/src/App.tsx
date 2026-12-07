@@ -895,8 +895,8 @@ export function App(): JSX.Element {
                       setFleetPrintFormat(e.currentTarget.value as FleetPdfPageFormat)
                     }
                   >
-                    <option value="a4">A4 landscape · one console per page</option>
-                    <option value="letter">US Letter landscape · one console per page</option>
+                    <option value="a4">A4 portrait · one rotated console per page</option>
+                    <option value="letter">US Letter portrait · one rotated console per page</option>
                   </select>
                 </label>
                 <label class="fleet-print-check-label">
@@ -909,7 +909,7 @@ export function App(): JSX.Element {
                   </label>
                   <p class="fleet-print-mode-hint">Only the blank page border is cropped; the console stays A5. Use this when your printer automatically fits the PDF. 91% is a starting point for the previous printer’s roughly 9% shrinkage; adjust after measuring a print.</p>
                 </Show>
-                <p class="fleet-print-mode-hint">{fleetPageGeometry() ? `PDF page: ${fleetPageGeometry()!.width.toFixed(1)} × ${fleetPageGeometry()!.height.toFixed(1)} mm. One A5 console or tile sheet per page; artwork is not scaled.` : 'The page size must fit the unchanged A5 console.'}</p>
+                <p class="fleet-print-mode-hint">{fleetPageGeometry() ? `PDF page: ${fleetPageGeometry()!.width.toFixed(1)} × ${fleetPageGeometry()!.height.toFixed(1)} mm. One A5 console or tile sheet rotated 90° per page; artwork is not scaled.` : 'The page size must fit the unchanged A5 console.'}</p>
                 <div class="fleet-print-sheet-count">
                   {fleetPrintSheetCount()} sheet
                   {fleetPrintSheetCount() === 1 ? "" : "s"} to print

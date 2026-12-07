@@ -4,10 +4,10 @@ import { SHEET_HEIGHT, SHEET_WIDTH } from "./constants";
 
 export type FleetPdfPageFormat = "a4" | "letter";
 
-/** Landscape paper leaves printer clearance around an unchanged A5 console. */
+/** Portrait paper leaves printer clearance around an unchanged A5 console. */
 const FORMAT_MM: Record<FleetPdfPageFormat, [number, number]> = {
-  a4: [297, 210],
-  letter: [279.4, 215.9],
+  a4: [210, 297],
+  letter: [215.9, 279.4],
 };
 
 function shipsPerPageForFormat(_format: FleetPdfPageFormat): number {
@@ -25,8 +25,8 @@ export function fleetPdfPageGeometry(format: FleetPdfPageFormat, options: FleetP
   if (!Number.isFinite(scale) || scale <= 0 || scale > 1) throw new Error("Page size must be greater than 0% and at most 100%.");
   const [paperW, paperH] = FORMAT_MM[format];
   const width = paperW*scale, height = paperH*scale;
-  const {drawW, drawH} = fitSizeInBox(width,height);
-  return {width,height,drawW,drawH,x:(width-drawW)/2,y:(height-drawH)/2};
+  const {drawW, drawH} = fitSizeInBox(height,width);
+  return {width,height,drawW,drawH,rotatedWidth:drawH,rotatedHeight:drawW,x:(width-drawH)/2,y:(height-drawW)/2};
 }
 
 /** Print resolution for embedded sheet images. */
@@ -54,7 +54,7 @@ export function sheetRasterWidthPxForFormat(
     shipsPerPageForFormat(format) === 2
       ? (maxH - gapBetweenShipsMm) / 2
       : maxH;
-  const { drawW } = fitSizeInBox(maxW, boxH);
+  const { drawW } = fitSizeInBox(boxH, maxW);
   return Math.round((drawW / MM_PER_INCH) * dpi);
 }
 
@@ -85,14 +85,16 @@ function addImageCentered(
   regionW: number,
   regionH: number,
 ): void {
-  const { drawW, drawH } = fitSizeInBox(regionW, regionH);
-  const x = originX + (regionW - drawW) / 2;
-  const y = originY + (regionH - drawH) / 2;
-  doc.addImage(dataUrl, "JPEG", x, y, drawW, drawH);
+  const { drawW, drawH } = fitSizeInBox(regionH, regionW);
+  const x = originX + (regionW - drawH) / 2;
+  const y = originY + (regionH - drawW) / 2;
+  // jsPDF rotates around the image's lower-left corner. Offset that anchor
+  // so the rotated image occupies the centered drawH × drawW rectangle.
+  doc.addImage(dataUrl, "JPEG", x+drawH, y+drawW-drawH, drawW, drawH, undefined, undefined, 90);
 }
 
 /**
- * One unchanged A5 console or tile sheet per landscape page. Optional page
+ * One unchanged A5 console or tile sheet per portrait page. Optional page
  * cropping removes blank paper without scaling the image.
  */
 export async function buildFleetPdfFromJpegs(
@@ -112,7 +114,7 @@ export async function buildFleetPdfFromJpegs(
   const doc = new jsPDF({
     unit: "mm",
     format: [pageW, pageH],
-    orientation: "landscape",
+    orientation: "portrait",
     compress: true,
   });
 

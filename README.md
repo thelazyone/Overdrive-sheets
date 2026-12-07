@@ -168,11 +168,13 @@ footprint is 36.5×17 mm; its geometry is in `quartersGeometry.ts`.
 ### Single-console PDF and printer compensation
 
 In **Print fleet**, select only the desired ship, choose **Custom loadout**, and
-use **A4 landscape · one console per page**, then **Generate PDF**. Every console
+use **A4 portrait · one rotated console per page**, then **Generate PDF**. Every console
 (or modular tile sheet) has its own page at the existing A5 physical size.
 Enable **Crop outer margins (printer compensation)** for printers that force
 Fit to printable area. **PDF page size (% of paper)** defaults to 91%, producing
-270.27 × 191.1 mm instead of 297 × 210 mm while preserving the console image size.
+191.1 × 270.27 mm instead of 210 × 297 mm while preserving the console image size.
 The control changes blank paper only; it does not crop into or resize the console.
 91% is a starting point based on the previously reported printer shrinkage,
 not a guarantee across printers. Keep cropping off when printing at actual size.
+
+Console PDF pages are portrait; the console artwork rotates 90° inside them, with no scaling.
