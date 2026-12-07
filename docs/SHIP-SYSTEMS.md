@@ -91,7 +91,6 @@ One-option families: Loading Bay, Hangar, Cargo Storage.
 | Gunship | Weapon | 1 | Ballistic Cannon; Twin Cannon; Rotary Cannon; Scatter Gun; Mining Beam; Plasma Cutter | Ballistic Cannon: Always available; Twin Cannon: Always available; Rotary Cannon: Advanced Logistics; Scatter Gun: Exploration; Mining Beam: Extraction Concession; Plasma Cutter: Hull Enhancement |
 | Gunship | Sensors | 1 | Forward Effector; Cargo Storage; Hull | Forward Effector: Always available; Cargo Storage: Always available; Hull: Always available |
 | Gunship | Utilities | 1 | Hull; Cargo Storage; Shield Generator; Torpedo System | Hull: Always available; Cargo Storage: Always available; Shield Generator: Always available; Torpedo System: Always available |
-| Gunship | Hull | 2 | Hull | Hull: Always available |
 | Schooner | Effectors | 1 | Effector Array; Long Range Effectors; Heavy Duty Effectors; Industrial Effectors | Effector Array: Always available; Long Range Effectors: Advanced Logistics; Heavy Duty Effectors: Mass Storage; Industrial Effectors: Field Manipulators |
 | Schooner | Systems | 2 | Resources Scanner; Shield Extension; Forcefield Generator; Sensor Array | Resources Scanner: Always available; Shield Extension: Science; Forcefield Generator: Hull Enhancement; Sensor Array: Always available |
 

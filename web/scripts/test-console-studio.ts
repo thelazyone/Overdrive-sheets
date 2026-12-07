@@ -272,3 +272,14 @@ const screenshotDefaults = newDesign().console;
 assert.deepEqual([screenshotDefaults.cornerRadius, screenshotDefaults.featureSize, screenshotDefaults.bodySize, screenshotDefaults.iconSize, screenshotDefaults.actionGap, screenshotDefaults.railInset, screenshotDefaults.line, screenshotDefaults.markerWidth, screenshotDefaults.labelSize, screenshotDefaults.cross, screenshotDefaults.crossGap], [.3,3,2.8,3.5,2,2,.3,2.5,2.2,.9,.7]);
 
 assert.equal(screenshotDefaults.diagonalCut, 1.2);
+
+// Printing preserves physical console dimensions and isolates SVG fragments.
+const { consolePrintPage, namespaceSvg } = await import('../src/studio/svg-output');
+const page = consolePrintPage({svg:'<svg width="210mm" height="148mm" viewBox="0 0 210 148"></svg>', width:210, height:148});
+assert.equal(page.width,297); assert.equal(page.height,210);
+assert.match(page.svg,/translate\(43.5 31\)/);
+assert.match(page.svg,/width="210" height="148"/);
+assert.equal(namespaceSvg('<mask id="rail"/><g mask="url(#rail)"/>','print'), '<mask id="rail-print"/><g mask="url(#rail-print)"/>');
+d.console.ship='hierarchy_gunship'; d.mode='color';
+const hierarchy=renderConsole(d,assets,measure,'hierarchy',false,false,{ship:consoleShips.find(s=>s.id==='hierarchy_gunship')!.ship,fitting:'custom'});
+assert.equal((hierarchy.svg.match(/data-shield-step="external"/g)||[]).length,2);

@@ -116,14 +116,14 @@ assert.equal(access(salvageOption('core/2/0'),salvageState).status,'available');
 assert.equal(access(salvageOption('core/2/0'),{...salvageState,purchased:['basic']}).status,'later');
 assert.deepEqual(requirementFor(salvageState,'preset:providence_salvager/core/2/1').upgrades,['storage']);
 
-assert.deepEqual(slotGroups([], 'hull:hierarchy_gunship').map(g=>[g.name,g.count,g.options.length]),[['Weapon',1,0],['Sensors',1,0],['Utilities',1,0],['Hull',2,0]]);
+assert.deepEqual(slotGroups([], 'hull:hierarchy_gunship').map(g=>[g.name,g.count,g.options.length]),[['Weapon',1,0],['Sensors',1,0],['Utilities',1,0]]);
 assert.deepEqual(slotGroups([], 'hull:schooner').map(g=>[g.name,g.count,g.options.length]),[['Effectors',1,0],['Systems',2,0]]);
 
 assert.equal(authoredWeapons.some(w=>w.id==='weapon:dual_flak_battery'),false);
 assert.equal(sharedWeapon({...item,name:'Dual Flak Battery'}),undefined);
 assert.equal(sharedWeapon({...item,name:'Flak Battery'}),undefined);
 
-assert.deepEqual(slotGroups(authoredSystems,'hull:hierarchy_gunship').map(g=>[g.name,g.count,g.options.length]),[['Weapon',1,6],['Sensors',1,3],['Utilities',1,4],['Hull',2,1]]);
+assert.deepEqual(slotGroups(authoredSystems,'hull:hierarchy_gunship').map(g=>[g.name,g.count,g.options.length]),[['Weapon',1,6],['Sensors',1,3],['Utilities',1,4]]);
 assert.deepEqual(requirementFor(fresh(),'hull:hierarchy_gunship').traits,['Military','Diplomacy']);
 assert.equal(sharedWeapon({...item,name:'EMP Emitter'})?.id,'weapon:emp_emitter');
 

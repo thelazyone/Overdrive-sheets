@@ -1,5 +1,5 @@
 export type Point = [number, number];
-export function roundedContour(input: Point[], radius: number, bounds?: { w: number; h: number; b: number }) {
+export function roundedContour(input: Point[], radius: number, bounds?: { w: number; h: number; b: number }, sharpCorners: readonly number[] = []) {
     const { w = 0, h = 0, b = 0 } = bounds || {};
     const points = input.filter((v, i) => !i || Math.hypot(v[0]-input[i-1][0], v[1]-input[i-1][1]) > .00001);
     if (points.length > 1 && Math.hypot(points[0][0]-points[points.length-1][0], points[0][1]-points[points.length-1][1]) < .00001) points.pop();
@@ -11,7 +11,7 @@ export function roundedContour(input: Point[], radius: number, bounds?: { w: num
       const outgoing = [(next[0]-v[0])/after, (next[1]-v[1])/after];
       const angle = Math.acos(Math.max(-1, Math.min(1, u[0]*outgoing[0]+u[1]*outgoing[1])));
       // Circular fillets: a 135-degree corner needs less setback than a square one.
-      const cornerR = bounds && (v[0] <= -b+.00001 || v[0] >= w+b-.00001 || v[1] <= -b+.00001 || v[1] >= h+b-.00001) ? 0 : radius;
+      const cornerR = sharpCorners.includes(i) || bounds && (v[0] <= -b+.00001 || v[0] >= w+b-.00001 || v[1] <= -b+.00001 || v[1] >= h+b-.00001) ? 0 : radius;
       const distance = cornerR/Math.tan(angle/2);
       const sweep = u[0]*outgoing[1]-u[1]*outgoing[0] < 0 ? 1 : 0;
       return { sweep, cornerR, a: [v[0]+u[0]*distance, v[1]+u[1]*distance], b: [v[0]+outgoing[0]*distance, v[1]+outgoing[1]*distance] };

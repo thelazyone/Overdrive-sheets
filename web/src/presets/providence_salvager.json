@@ -162,7 +162,7 @@
             "areas": [
               {
                 "name": "",
-                "description": "Salvage within 1 DU",
+                "description": "Salvage x3 1DU",
                 "cost": {
                   "energy": 0,
                   "crew": 1

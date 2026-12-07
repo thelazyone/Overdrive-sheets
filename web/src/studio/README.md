@@ -236,3 +236,37 @@ Low Color uses the printer-friendly palette and artwork-free layout. Console cre
 and energy requisites and shield recharge symbols retain their full-color coding.
 Printer-Friendly stays monochrome. Both economical modes share print-palette edits;
 light-gray console bands/tabs use white lettering (default gray #606060).
+
+Squadron uses the Object frame and descriptive markings with one full-width artwork
+area, without the orange rules panel or shield. The desktop deck starts with
+SQN_01-SQN_08: Alpha, Beta, Gamma, Delta, Red, Blue, Gold, Green. Artwork starts
+blank; Choose shared image applies one local image to the whole squadron deck.
+Older documents gain this deck on opening; existing decks are preserved.
+
+The first Squadron card owns the shared image and all placement settings (zoom,
+rotation, offsets, alignment and fit). Other cards follow it on load and after
+edits; only the first card exposes image controls. Existing first-card adjustments
+are preserved when opening older documents.
+
+Deck sheets default to Crop outer margins. Cards keep their original dimensions,
+positions, internal bleed/gutters and pagination (eight poker cards on A4).
+Only the exported page boundary is cropped to the outer card cut edges, removing
+white margins and outside bleed. At 5 mm bleed this makes a 186 x 282 mm PDF;
+at 3 mm bleed it is 182 x 270 mm. The PDF page size, sheet PNG and preview agree.
+Disable cropping for the original full A4/Letter page. Existing printScale values
+from the superseded enlargement experiment are discarded when opening documents.
+Use the printer's Fit to A4 setting for this smaller page. Exact printed size still
+depends on that printer's printable area; cropping does not promise calibration.
+
+Vessel stats use two bottom rows: movement, then the shared console damage/range
+symbol with keywords alongside it. A larger shield circle sits to the right;
+the title no longer reserves space for movement or shields.
+
+Vessel bottom panel is divided at two thirds: a vertically centered action and
+keywords on the left, filled yellow movement above the shield on the right.
+A future second action would stack below the first; no Charge icon or recharge
+rules are implemented yet.
+
+Vessels and console systems share stat-symbols.ts for compact numeric ranges
+(no spaces and a half-width en dash), fitted/centered range text, and rounded
+movement arrows/chevrons. Each renderer retains its own physical symbol size.

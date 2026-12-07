@@ -109,3 +109,5 @@ Individual sheets also export as PNG at 300 or 600 DPI, using the selected A4/Le
 Console & systems is available under Style Builder. Its shared style is stored in the document separately from the four card decks; it does not create console cards in Deck Builder.
 
 Workspace and selected tabs (including Console & systems) persist across refreshes in browser local storage and desktop preferences. This navigation memory is separate from document saving.
+
+Vessel cards have independent Normal action and Charged action checkboxes, each with collapsible attack settings. Disabled actions retain their values. One enabled action is centered; two are stacked with the charged action below in an accent-colored band, reversed attack colors, and a vertical CHARGE label. Existing documents keep their normal action enabled and charge disabled.

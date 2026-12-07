@@ -32,8 +32,23 @@ export function SheetShellFrame() {
     observer.observe(leftPane);
     parent.querySelectorAll('.sidebar-mode-dock, .section-list, .toolbar, .ship-header').forEach(node => observer.observe(node));
     parent.querySelectorAll('.shell-separator').forEach(node => observer.observe(node));
+    // Tab switches replace section controls without resizing the outer pane.
+    // Rebind observations to the current groups and measure after DOM layout.
+    let frame = 0;
+    const groups = new Set<Element>();
+    const refreshGroups = () => {
+      for (const node of groups) if (!leftPane.contains(node)) { observer.unobserve(node); groups.delete(node); }
+      leftPane.querySelectorAll('.section-group, .shell-separator').forEach(node => {
+        if (!groups.has(node)) { groups.add(node); observer.observe(node); }
+      });
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    };
+    const mutations = new MutationObserver(refreshGroups);
+    mutations.observe(leftPane, {childList:true, subtree:true, characterData:true});
     leftPane.addEventListener('scroll', update, true);
-    update(); onCleanup(() => { observer.disconnect(); leftPane.removeEventListener('scroll', update, true); });
+    refreshGroups(); update();
+    onCleanup(() => { cancelAnimationFrame(frame); mutations.disconnect(); observer.disconnect(); leftPane.removeEventListener('scroll', update, true); });
   });
   const x = () => bounds().divider, y = 0;
   const arm = () => consoleCardDefaults.cross*bounds().scale;

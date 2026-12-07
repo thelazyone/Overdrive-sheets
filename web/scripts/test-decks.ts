@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCard, createDocument, cardDesign, cleanStyle, documentSchema, deckTypes } from '../src/decks/model';
+import { syncSquadronArtwork, imagePlacementKeys, createCard, createDocument, cardDesign, cleanStyle, documentSchema, deckTypes } from '../src/decks/model';
 import { sheetGeometry, renderSheets } from '../src/decks/sheets';
 import { newDesign } from '../src/studio/model';
 import { boldSelection } from '../src/studio/text-editing';
@@ -7,6 +7,7 @@ import { renderCard } from '../src/studio/render';
 import { imagePlacement } from '../src/studio/image-geometry';
 
 const doc = createDocument();
+doc.cropSheet = false;
 // A square source covering a landscape frame keeps its entire height available
 // for panning; clipping happens at the frame, not at the image element.
 const square = imagePlacement({ width: 1000, height: 1000 }, { width: 200, height: 100 }, false, 0.5, 0.5);
@@ -18,7 +19,7 @@ assert.deepEqual(imagePlacement({ width: 1000, height: 1000 }, { width: 200, hei
 const offsetDoc = structuredClone(doc); offsetDoc.decks.vessel.cards[0].content.imageOffsetY = 750;
 assert.equal(documentSchema.parse(offsetDoc).decks.vessel.cards[0].content.imageOffsetY, 750);
 assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(doc))), doc);
-assert.equal(new Set(deckTypes.flatMap(type => doc.decks[type].cards.map(card => card.id))).size, 4);
+assert.equal(new Set(deckTypes.flatMap(type => doc.decks[type].cards.map(card => card.id))).size, 12);
 assert.equal(sheetGeometry(88, 63, 'a4', 5).capacity, 8);
 assert.equal(sheetGeometry(88, 63, 'letter', 5).capacity, 6);
 assert.equal(sheetGeometry(88, 63, 'letter', 3).capacity, 8);
@@ -63,8 +64,84 @@ assert.equal((result.pages[0].match(/role="img"/g) || []).length, 0);
 assert.ok(result.pages[0].includes('sheet-character-7-outline'));
 assert.ok(result.pages[1].includes('sheet-character-8-outline'));
 doc.mode = 'print';
-const printer = renderSheets(doc, 'vessel', { icons: {}, css: '' }, (text, size) => text.length * size * 0.5, () => { throw new Error('Printer-friendly must not load artwork'); });
-assert.ok(!printer.pages[0].includes('data-image-frame'));
+const printer = renderSheets(doc, 'vessel', { icons: {}, css: '' }, (text, size) => text.length * size * 0.5, () => 'data:image/png;base64,AAAA');
+assert.ok(printer.pages[0].includes('data-image-frame'));
+assert.ok(printer.pages[0].includes('data-vessel-linework="true"'));
+assert.ok(printer.pages[0].includes('data:image/png;base64,AAAA'));
+assert.ok(!printer.pages[0].includes('linework-invert'));
+for (const layout of ['character', 'objective', 'overdrive', 'squadron'] as const) {
+  renderSheets(doc, layout, { icons: {}, css: '' }, (text, size) => text.length * size * .5, () => { throw new Error('Other print layouts must not load artwork'); });
+}
 doc.decks.character.cards = [];
 assert.equal(renderSheets(doc, 'character', { icons: {}, css: '' }, () => 1, () => '').pages.length, 0);
 console.log('Deck checks passed: documents, styles, linked artwork, IDs, A4/Letter capacity, rotation, bleed, external crop marks and pagination.');
+
+// Older documents acquire the new deck without replacing existing cards.
+const oldDocument = JSON.parse(JSON.stringify(doc));
+delete oldDocument.decks.squadron;
+const migrated = documentSchema.parse(oldDocument);
+assert.deepEqual(migrated.decks.character, doc.decks.character);
+assert.equal(migrated.decks.squadron.cards.length, 8);
+assert.deepEqual(migrated.decks.squadron.cards.map(c => c.content.code), ['SQN_01','SQN_02','SQN_03','SQN_04','SQN_05','SQN_06','SQN_07','SQN_08']);
+for (const mode of ['color', 'low-color', 'print'] as const) {
+  const squadron = cardDesign('squadron', doc.decks.squadron.style, doc.decks.squadron.cards[0], '');
+  squadron.mode = mode;
+  const result = renderCard(squadron, { icons: {}, css: '' }, (text, size) => text.length * size * 0.5);
+  assert.ok(result.svg.includes('data-title-symbol'));
+  assert.ok(result.svg.includes('SQN_01'));
+  assert.ok(result.svg.includes('data-footer-knockout'));
+  assert.equal((result.svg.match(/data-image-frame=/g) || []).length, mode === 'color' ? 1 : 0);
+  for (const removed of ['data-shield=', 'data-text-frame', 'data-text-bevel', 'data-frame-divider', 'data-rpa-logo']) assert.ok(!result.svg.includes(removed), removed);
+  assert.ok(result.imageFrame && result.imageFrame.width > result.imageFrame.height);
+}
+const emptySquadrons = structuredClone(doc); emptySquadrons.decks.squadron.cards = [];
+assert.equal(documentSchema.parse(emptySquadrons).decks.squadron.cards.length, 0);
+
+// Existing first-card adjustments win over stale follower artwork/placement.
+const placedSquadrons = createDocument();
+const leader = placedSquadrons.decks.squadron.cards[0];
+leader.artwork = { kind: 'file', path: 'C:/Artwork/squadrons.png' };
+Object.assign(leader.content, { imageZoom: 147, imageRotation: 31, imageOffsetX: -17, imageOffsetY: 26, imageHorizontal: 'right', imagePosition: 73, imageFit: 'auto' });
+const loadedSquadrons = documentSchema.parse(JSON.parse(JSON.stringify(placedSquadrons)));
+for (const [index, follower] of loadedSquadrons.decks.squadron.cards.entries()) {
+  assert.deepEqual(follower.artwork, leader.artwork);
+  for (const key of imagePlacementKeys) assert.equal(follower.content[key], leader.content[key]);
+  assert.equal(follower.content.code, placedSquadrons.decks.squadron.cards[index].content.code);
+  assert.equal(follower.content.title, placedSquadrons.decks.squadron.cards[index].content.title);
+}
+loadedSquadrons.decks.squadron.cards[0].content.imageZoom = 181;
+syncSquadronArtwork(loadedSquadrons.decks.squadron.cards);
+assert.ok(loadedSquadrons.decks.squadron.cards.every(c => c.content.imageZoom === 181));
+const sharedSheet = renderSheets(loadedSquadrons, 'squadron', { icons: {}, css: '' }, (text, size) => text.length * size * 0.5, () => 'data:image/png;base64,AAAA');
+assert.equal((sharedSheet.pages.join('').match(/scale\(1.81\)/g) || []).length, 8);
+assert.equal((sharedSheet.pages.join('').match(/rotate\(31 /g) || []).length, 8);
+assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(loadedSquadrons))), loadedSquadrons);
+syncSquadronArtwork([]);
+
+// Cropping changes only the page boundary, never card placement or capacity.
+const croppedDocument = createDocument();
+const fullDocument = structuredClone(croppedDocument); fullDocument.cropSheet = false;
+const renderSquadrons = (document: typeof croppedDocument) => renderSheets(document, 'squadron', { icons: {}, css: '' }, (text, size) => text.length * size * 0.5, () => '');
+const cropped = renderSquadrons(croppedDocument), full = renderSquadrons(fullDocument);
+assert.equal(cropped.pages.length, 1);
+assert.equal(cropped.geometry.capacity, 8);
+assert.equal(cropped.geometry.trimWidth, 88);
+assert.equal(cropped.geometry.trimHeight, 63);
+assert.equal(cropped.geometry.width, 186);
+assert.equal(cropped.geometry.height, 282);
+assert.ok(cropped.pages[0].includes('width="186mm" height="282mm" viewBox="12 7.5 186 282"'));
+assert.ok(full.pages[0].includes('width="210mm" height="297mm" viewBox="0 0 210 297"'));
+// Every byte inside the sheet is unchanged, including positions and crop marks.
+assert.equal(cropped.pages[0].slice(cropped.pages[0].indexOf('<defs>')), full.pages[0].slice(full.pages[0].indexOf('<defs>')));
+const oldScale = JSON.parse(JSON.stringify(croppedDocument)); delete oldScale.cropSheet; oldScale.printScale = 110;
+const migratedCrop = documentSchema.parse(oldScale);
+assert.equal(migratedCrop.cropSheet, true);
+assert.ok(!('printScale' in migratedCrop));
+assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(croppedDocument))), croppedDocument);
+for (const bleed of [3,5] as const) {
+  croppedDocument.bleed = bleed;
+  const sheet = renderSquadrons(croppedDocument);
+  assert.equal(sheet.geometry.capacity, 8);
+  assert.equal(sheet.geometry.width, 2 * 88 + 2 * bleed);
+  assert.equal(sheet.geometry.height, 4 * 63 + 6 * bleed);
+}

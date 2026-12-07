@@ -47,14 +47,14 @@ if(engine.kind==='system'&&engine.system.kind==='engine') {
 
 for (const side of ['left','right'] as const) {
   const hull = gunship.sections[side][1];
-  assert.ok(hull.kind==='slot');
+  assert.ok(hull.kind==='system' && hull.system.name==='Hull');
   if(hull.kind==='slot') { assert.equal(hull.label,'Hull'); assert.equal(hull.selectedIndex,0); assert.equal(hull.options.length,1); }
 }
 const weaponSlot = gunship.sections.core.find(r=>r.kind==='slot'&&r.label==='Weapon');
 assert.ok(weaponSlot?.kind==='slot');
 if(weaponSlot?.kind==='slot') {
   const twin=weaponSlot.options[weaponSlot.selectedIndex!];
-  assert.equal(twin.name,'Twin Cannon');
+  assert.equal(twin.name,'Twin Cannon'); assert.ok(twin.life_support);
   assert.equal(twin.areas[0].shoot?.damage,3);
   assert.equal(twin.areas[0].shoot?.range,'1-3');
 }
@@ -62,7 +62,7 @@ const sensors = gunship.sections.left[0];
 assert.ok(sensors.kind==='slot');
 if(sensors.kind==='slot') {
   const effector=sensors.options[sensors.selectedIndex!];
-  assert.equal(effector.name,'Forward Effector');
+  assert.equal(effector.name,'Forward Effector'); assert.ok(effector.electronics && effector.life_support);
   assert.equal(effector.areas[0].description,'Displace (S) 2 DU');
   assert.deepEqual(effector.areas[0].arc,{start:3,end:5});
   assert.equal(effector.areas[0].shoot,undefined);
@@ -75,7 +75,7 @@ const bridge = gunship.sections.core[0];
 assert.ok(bridge.kind==='system'&&bridge.system.electronics&&bridge.system.life_support);
 for(const side of ['left','right'] as const) {
   const hull=gunship.sections[side][1];
-  assert.ok(hull.kind==='slot'&&hull.options[0].hull);
+  assert.ok(hull.kind==='system'&&hull.system.hull);
 }
 const utilities=gunship.sections.right[0];
 assert.ok(utilities.kind==='slot');
@@ -83,7 +83,7 @@ if(utilities.kind==='slot') {
   const generator=utilities.options[utilities.selectedIndex!];
   assert.equal(generator.name,'Shield Generator');
   assert.equal(generator.electronics,true);
-  assert.deepEqual(generator.shieldTrack,['off','recharge','recharge']);
+  assert.deepEqual(generator.shieldTrack,['external','external']);
   const exported=parseShipDocument(exportShipDocument(gunship)).sections.right[0];
   assert.ok(exported.kind==='system');
   if(exported.kind==='system') assert.deepEqual(exported.system.shieldTrack,generator.shieldTrack);

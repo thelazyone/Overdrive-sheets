@@ -1,3 +1,5 @@
+import { compactRange, statTextWidth } from './stat-symbols';
+import {shootingSymbol,movementSymbol,firingArc} from './action-symbols';
 import { damageArtwork } from './damage-artwork';
 import { roundedContour as circularContour } from './rounded-contour';
 import { DECORATION_BADGE } from './decoration-metrics';
@@ -6,7 +8,7 @@ import type { Assets } from './assets';
 import type { Measure } from './render';
 import type { Ship, System } from '../core/schema';
 import { FEATURE_LAYOUT } from '../core/render/sheetLayout';
-import { SHIELD_HEXES, SHIELD_CENTRES, SHIELD_OUTLINE, SHIELD_WIDTH, SHIELD_HEIGHT } from '../core/render/shieldGeometry';
+import { SHIELD_RADIUS, SHIELD_FLATS, SHIELD_HEXES, SHIELD_CENTRES, SHIELD_OUTLINE, SHIELD_WIDTH, SHIELD_HEIGHT } from '../core/render/shieldGeometry';
 import { polygonUnionPath } from '../core/render/featureGeometry';
 import { shieldSteps } from '../core/render/shieldTrack';
 import { crewCapacityFromRules } from '../core/render/quartersGeometry';
@@ -34,29 +36,17 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
   let arcSequence = 0, damageSequence = 0;
   const weaponScale = 1.3;
   const arcDiameter = p.iconSize*1.2*weaponScale;
-  const arc = (x: number, y: number, start: number, end: number) => {
-    const r = arcDiameter / 2, a = (90 + start * 45) * Math.PI / 180, span = ((end - start + 8) % 8) || 8, z = a + span * Math.PI / 4;
-    const color = d.mode === 'color' ? pal.accent : '#000000';
-    if (span === 8) return `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>`;
-    // Two independent inset sectors leave genuine transparent space between them.
-    const sector = (from: number, sweep: number, fill: string, sectorRadius = r) => {
-      const gap = .35, offset = Math.asin(gap/(2*sectorRadius));
-      const middle = from+sweep/2, centerOffset = gap/(2*Math.sin(sweep/2));
-      const points: Point[] = [[x+centerOffset*Math.cos(middle), y+centerOffset*Math.sin(middle)]];
-      const steps = Math.max(4, Math.ceil(sweep/(Math.PI/24)));
-      for (let i=0; i<=steps; i++) {
-        const angle = from+offset+(sweep-2*offset)*i/steps;
-        points.push([x+sectorRadius*Math.cos(angle), y+sectorRadius*Math.sin(angle)]);
-      }
-      return `<path data-firing-sector="true" d="${roundedContour(points)}" fill="${fill}"/>`;
-    };
-    if (d.mode !== 'color') {
-      const mask = `${prefix}-firing-arc-${arcSequence++}`;
-      // The unfired sector is a rounded hole inside one solid circular silhouette.
-      return `<defs><mask id="${mask}" maskUnits="userSpaceOnUse" x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}"><circle cx="${x}" cy="${y}" r="${r}" fill="#ffffff"/>${sector(z, Math.PI*2-(z-a), '#000000', r-p.line)}</mask></defs><circle data-print-firing-arc="outlined-cutout" cx="${x}" cy="${y}" r="${r}" fill="#000000" mask="url(#${mask})"/>`;
-    }
-    return sector(a, z-a, color)+sector(z, Math.PI*2-(z-a), '#080909');
-  };
+  const arc = (x:number,y:number,start:number,end:number)=>firingArc({x,y,start,end,diameter:arcDiameter,line:p.line,radius:cornerRadius,color:d.mode==='color',accent:pal.accent,id:`${prefix}-firing-arc-${arcSequence++}`});
+  // Shared physical size and font for main and auxiliary production ratings.
+  function production(cx: number, cy: number, value: string) {
+    const size = 4.5, side = 3.6, triangleWidth = side*Math.sqrt(3)/2, gap = 1.2;
+    const labelWidth = measure(value, size, true, d.parameters.titleWeight);
+    const x = cx-(triangleWidth+gap+labelWidth)/2;
+    const ink = measure.ink?.(value, size, d.parameters.titleWeight) ?? {ascent: size*.75, descent: size*.2};
+    const points: Point[] = [[x,cy-side/2],[x+triangleWidth,cy],[x,cy+side/2]];
+    return `<g data-energy-production="${esc(value)}"><path data-production-triangle="equilateral" d="${roundedContour(points, Math.min(cornerRadius,.3))}" fill="${pal.text}"/>`
+      + text(x+triangleWidth+gap,cy+(ink.ascent-ink.descent)/2,value,size,true)+'</g>';
+  }
   function requisite(kind: 'energy' | 'crew', x: number, y: number, knockout = true) {
     const color = d.mode === 'print' ? pal.text : kind === 'energy' ? energyColor : p.crewColor;
     const stroke = p.line * 2, radius = p.iconSize/2 - stroke/2;
@@ -154,14 +144,19 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const body = (value: string, bx = left, width = contentRight - left) => {
       for (const row of wrap(value, width)) { cy += Math.max(p.bodySize * .85, p.bodySize * d.parameters.leading + d.parameters.lineSpacing * CARD_UNIT_MM + .35); out += text(bx, cy, row, p.bodySize); }
     };
-    if (system.rules && system.kind !== 'engine' && !system.areas.some(action => action.shoot)) body(presentationText(system.rules));
+    const auxProduction = system.rules?.match(/^\+(\d+)\s+production$/i)?.[1];
+    if (auxProduction) {
+      const centerY = (panelTop+panelBottom)/2;
+      out += production((panelLeft+panelRight)/2, centerY, auxProduction);
+      cy = centerY+2.25;
+    } else if (system.rules && system.kind !== 'engine' && !system.areas.some(action => action.shoot)) body(presentationText(system.rules));
     if (system.kind === 'engine' && system.speed_slots.length) {
       const slotSize = engineSlotSize, rowGap = 1.1, rotationGap = .6;
-      const speedHeight = p.iconSize, tip = speedHeight/2, chevronGap = .45, chevronThickness = .7;
+      const speedHeight = p.iconSize, tip = speedHeight/2, chevronGap = .45, chevronThickness = .9;
       const slotY = engineSlotY;
       const slots = system.speed_slots.map(slot => {
-        const speed = String(slot.speed);
-        const bodyWidth = Math.max(5, measure(speed, p.featureSize, true, d.parameters.titleWeight)+.8);
+        const speed = compactRange(String(slot.speed));
+        const bodyWidth = Math.max(5, statTextWidth(speed, p.featureSize*1.36, d.parameters.titleWeight, measure)+.8);
         const rotationWidth = measure(slot.rotation, p.featureSize, true, d.parameters.titleWeight);
         return { slot, speed, bodyWidth, rotationWidth, width: Math.max(slotSize, rotationWidth+rotationGap+bodyWidth+tip+chevronGap+chevronThickness) };
       });
@@ -177,24 +172,37 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
         const speedY = slotY+slotSize+rowGap;
         const rotationBaseline = speedY+(speedHeight+rotationInk.ascent-rotationInk.descent)/2;
         const speedX = cursor+rotationWidth+rotationGap;
-        const end = speedX+bodyWidth+tip;
-        const speedInk = measure.ink?.(speed, p.featureSize, d.parameters.titleWeight) ?? { ascent: p.featureSize*.75, descent: p.featureSize*.2 };
         const boxLeft = centerX-slotSize/2, boxRight = centerX+slotSize/2, boxBottom = slotY+slotSize;
         const boxCut = Math.min(p.diagonalCut, slotSize/2);
         const trackerPath = roundedContour([[boxLeft+boxCut,slotY],[boxRight,slotY],[boxRight,boxBottom-boxCut],[boxRight-boxCut,boxBottom],[boxLeft,boxBottom],[boxLeft,slotY+boxCut]]);
         if (d.mode !== 'color') trackerCutouts.push(`<path d="${trackerPath}" fill="#000000"/>`);
         out += `<g data-engine-configuration="true"><g data-engine-speed-square="true"><path data-engine-tracker-cut="${boxCut}" data-tracker-width="${slotSize}" data-tracker-height="${slotSize}" d="${trackerPath}" fill="${d.mode === 'color' ? '#080909' : 'none'}" stroke="none"/></g>`
           + text(cursor+rotationWidth/2, rotationBaseline, slot.rotation, p.featureSize, true, pal.text, 'middle')
-          + `<g data-engine-speed="chevron-cut"><path d="M${speedX} ${speedY}H${end-tip}L${end} ${speedY+speedHeight/2}L${end-tip} ${speedY+speedHeight}H${speedX}Z" fill="${pal.accent}"/>`
-          + `<path data-speed-chevron="true" d="M${end-tip+chevronGap} ${speedY}h${chevronThickness}L${end+chevronGap+chevronThickness} ${speedY+speedHeight/2}L${end-tip+chevronGap+chevronThickness} ${speedY+speedHeight}h${-chevronThickness}L${end+chevronGap} ${speedY+speedHeight/2}Z" fill="${pal.accent}"/>`
-          + text(speedX+bodyWidth/2, speedY+(speedHeight+speedInk.ascent-speedInk.descent)/2, speed, p.featureSize, true, d.mode !== 'color' ? '#ffffff' : '#080909', 'middle') + '</g></g>';
+          + `<g data-engine-speed="chevron-cut">`
+          + movementSymbol({x:speedX,y:speedY,bodyWidth,height:speedHeight,gap:chevronGap,thickness:chevronThickness,radius:cornerRadius,fill:pal.accent,ink:d.mode!=='color'?'#ffffff':'#080909',speed,size:p.featureSize*1.36,labelWidth:bodyWidth-.8,weight:d.parameters.titleWeight,measure}) + '</g></g>';
         controlsBottom = Math.max(controlsBottom, speedY+speedHeight);
         cursor += width+gap;
       }
       if (totalWidth > availableWidth+.001) warnings.push(`${system.name}: configuration controls exceed the available width.`);
       if (controlsBottom > th-.35) warnings.push(`${system.name}: driving controls exceed the bottom clearance. Adjust symbol spacing or size.`);
     }
-    if (system.shieldTrack && system.kind !== 'engine') body(system.shieldTrack.map(s => s === 'off' ? '×' : 'ϟ').join('   '));
+    if (system.shieldTrack && system.kind !== 'engine') {
+      const scale = 25.4/300, radius = SHIELD_RADIUS*scale, flats = SHIELD_FLATS*scale;
+      const gap = 2.5, trackWidth = system.shieldTrack.length*flats+(system.shieldTrack.length-1)*gap;
+      const trackLeft = (panelLeft+panelRight-trackWidth)/2;
+      const top = Math.max(cy+.6, (panelTop+panelBottom-2*radius)/2);
+      out += '<g data-system-shield-track="horizontal">';
+      system.shieldTrack.forEach((step, index) => {
+        const cx = trackLeft+flats/2+index*(flats+gap), centerY = top+radius;
+        const points: Point[] = Array.from({length:6}, (_, i) => [cx+Math.cos(Math.PI/6+i*Math.PI/3)*radius, centerY+Math.sin(Math.PI/6+i*Math.PI/3)*radius]);
+        out += `<g data-shield-step="${step}"><path d="${roundedContour(points)}" fill="#080909"/>`;
+        if (step !== 'off') out += `<path data-shield-energy="true" transform="translate(${cx} ${centerY}) scale(${scale})" d="M4 -23L-16 5H-2L-6 24L17 -5H3Z" fill="${d.mode === 'print' ? '#ffffff' : energyColor}"/>`;
+        else out += text(cx, centerY+1, step === 'off' ? '×' : 'ϟ', 3, false, '#ffffff', 'middle');
+        out += '</g>';
+      });
+      out += '</g>';
+      cy = top+2*radius;
+    }
     for (const [index, action] of system.areas.entries()) {
       if (index > 0) cy += p.actionGap;
       const rowY = cy + p.iconSize / 2;
@@ -215,9 +223,9 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
       if (action.shoot) {
         const symbolHeight = p.iconSize*weaponScale, rangeHeight = symbolHeight;
         const damageWidth = symbolHeight;
-        const rangeLabel = String(action.shoot.range), rangeSize = p.featureSize*1.36, damageSize = p.bodySize*1.44;
+        const rangeLabel = compactRange(String(action.shoot.range)), rangeSize = p.featureSize*1.36, damageSize = p.bodySize*1.44;
         const cut = Math.min(p.diagonalCut, rangeHeight/2);
-        const rangeWidth = Math.max((measure(rangeLabel, p.featureSize, true, d.parameters.titleWeight)+1.4+p.iconSize*.25)*weaponScale, measure(rangeLabel, rangeSize, true, d.parameters.titleWeight)+1.4+cut);
+        const rangeWidth = Math.max((statTextWidth(rangeLabel, p.featureSize, d.parameters.titleWeight, measure)+1.4+p.iconSize*.25)*weaponScale, statTextWidth(rangeLabel, rangeSize, d.parameters.titleWeight, measure)+1.4+cut);
         const hasArc = action.shoot['arc-start'] !== undefined && action.shoot['arc-end'] !== undefined;
         const arcGap = 1, damageRangeGap = .35+CARD_UNIT_MM;
         const traitSource = `${system.rules} ${action.description || ''}`;
@@ -228,19 +236,9 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
         ])].join(', ');
         const groupWidth = damageWidth+damageRangeGap+rangeWidth+(hasArc ? arcGap+arcDiameter : 0);
         const symbolX = left;
-        const rangeX = symbolX+damageWidth+damageRangeGap, endX = rangeX+rangeWidth;
-        const rangeY = cy+(symbolHeight-rangeHeight)/2;
-        const rangeInk = measure.ink?.(rangeLabel, rangeSize, d.parameters.titleWeight) ?? { ascent: rangeSize*.75, descent: rangeSize*.2 };
-        const damageLabel = String(action.shoot.damage);
-        const damageInk = measure.ink?.(damageLabel, damageSize, d.parameters.titleWeight) ?? { ascent: damageSize*.75, descent: damageSize*.2 };
-        const damageBaseline = cy+(symbolHeight+damageInk.ascent-damageInk.descent)/2;
-        const rangeBaseline = rangeY+(rangeHeight+rangeInk.ascent-rangeInk.descent)/2;
+        const endX = symbolX+damageWidth+damageRangeGap+rangeWidth;
         const symbolText = d.mode !== 'color' ? '#ffffff' : '#080909';
-        out += `<g data-damage-range-symbol="joined">`
-          + `<rect data-damage-box="true" x="${symbolX}" y="${cy}" width="${damageWidth}" height="${symbolHeight}" rx="${cornerRadius}" fill="${pal.accent}" stroke="none"/>`
-          + `<path data-range-box="tapered-right" d="${roundedContour([[rangeX,rangeY],[endX-cut,rangeY],[endX,rangeY+cut],[endX,rangeY+rangeHeight-cut],[endX-cut,rangeY+rangeHeight],[rangeX,rangeY+rangeHeight]])}" fill="${pal.accent}" stroke="none"/>`
-          + text(symbolX+damageWidth/2, damageBaseline, damageLabel, damageSize, true, symbolText, 'middle')
-          + text(rangeX+(rangeWidth-cut)/2+3.5*CARD_UNIT_MM, rangeBaseline, rangeLabel, rangeSize, true, symbolText, 'middle') + '</g>';
+        out += `<g data-damage-range-symbol="joined">`+shootingSymbol({x:symbolX,y:cy,height:symbolHeight,rangeWidth,gap:damageRangeGap,cut,radius:cornerRadius,fill:pal.accent,ink:symbolText,damage:String(action.shoot.damage),range:rangeLabel,damageSize,rangeSize,rangeOffset:3.5*CARD_UNIT_MM,weight:d.parameters.titleWeight,measure})+'</g>';
         if (hasArc) out += arc(endX+arcGap+arcDiameter/2, cy+symbolHeight/2, action.shoot['arc-start']!, action.shoot['arc-end']!);
         const symbolsBottom = cy+symbolHeight/2+Math.max(symbolHeight, hasArc ? arcDiameter : 0)/2;
         cy = symbolsBottom;
@@ -252,9 +250,17 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
         }
         if (groupWidth > contentRight-left) warnings.push(`${system.name}: shooting symbols exceed the available row width.`);
       }
-      if (action.arc) { out += arc(contentRight - arcDiameter/2, cy + arcDiameter/2, action.arc.start, action.arc.end); }
       if (action.engine) body(`${action.engine.speed} ${action.engine.steer || ''}`);
-      if (action.description && !action.shoot) body(presentationText(action.description), left, contentRight - left - (action.arc ? 5 : 0));
+      if (action.arc) {
+        const rowTop = cy, textLeft = left+arcDiameter+1;
+        out += arc(left+arcDiameter/2, rowTop+arcDiameter/2, action.arc.start, action.arc.end);
+        if (action.description && !action.shoot) {
+          const lineHeight = Math.max(p.bodySize*.85, p.bodySize*d.parameters.leading+d.parameters.lineSpacing*CARD_UNIT_MM+.35);
+          cy = rowTop+arcDiameter/2+p.bodySize*.3-lineHeight;
+          body(presentationText(action.description), textLeft, contentRight-textLeft);
+        }
+        cy = Math.max(cy, rowTop+arcDiameter);
+      } else if (action.description && !action.shoot) body(presentationText(action.description));
     }
     // Fixed geometry per tile size, independent of text length or action count.
     // Leave the same clearance between the panel and the bottom position bars.
@@ -423,7 +429,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const reactor = FEATURE_LAYOUT.reactor;
     parts.push(`<g transform="translate(${reactor.x*scale+featureOffsetX} ${reactor.y*scale}) scale(${scale})"><path data-reactor-silhouette="true" d="${REACTOR_OUTLINE}" fill="${pal.background}"/></g>`);
     const rx = (reactor.x + REACTOR_WIDTH/2)*scale+featureOffsetX, ry = (reactor.y + REACTOR_HEIGHT/2)*scale;
-    parts.push(text(rx, ry, /(?:stats|profile) pending/i.test(ship.reactor.rules) ? '?' : String(ship.reactor.circles), 8, true, pal.text, 'middle'), text(rx, ry+7, `▷ ${ship.reactor.rules.match(/production\s*:\s*(\d+)/i)?.[1] ?? '?'}`, 4.5, true, pal.text, 'middle'));
+    parts.push(text(rx, ry, /(?:stats|profile) pending/i.test(ship.reactor.rules) ? '?' : String(ship.reactor.circles), 8, true, pal.text, 'middle'), production(rx, ry+5.5, ship.reactor.rules.match(/production\s*:\s*(\d+)/i)?.[1] ?? '?'));
     parts.push(outlineLabel('REACTOR', (reactor.x+REACTOR_WIDTH)*scale+featureOffsetX, ry, 'data-reactor-label="dark-sidebar"'));
     const crewSize = p.labelSize;
     const crewInk = measure.ink?.('CREW', crewSize, cp.titleWeight) ?? { ascent: crewSize*.75, descent: crewSize*.2 };

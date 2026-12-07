@@ -1,11 +1,12 @@
+import { namespaceSvg } from '../studio/svg-output';
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Studio } from '../studio/App';
 import { loadAssets, type Assets } from '../studio/assets';
 import { createMeasure } from '../studio/measure';
 import { boldShortcut } from '../studio/text-editing';
 import { prepareArtwork } from '../studio/image-geometry';
-import { traits, type Design } from '../studio/model';
-import { cardDesign, cleanStyle, createCard, createDocument, deckNames, deckTypes, documentSchema, type Card, type DeckDocument, type DeckType } from './model';
+import { traits, showsArtwork, type Design } from '../studio/model';
+import { syncSquadronArtwork, cardDesign, cleanStyle, createCard, createDocument, deckNames, deckTypes, documentSchema, type Card, type DeckDocument, type DeckType } from './model';
 import { ImagePositioner } from './ImagePositioner';
 import { renderSheets } from './sheets';
 import { renderCard } from '../studio/render';
@@ -89,7 +90,7 @@ export function DeckApp() {
     window.addEventListener('beforeunload', event => { if (dirty() && !desktop) { event.preventDefault(); event.returnValue = ''; } });
   });
   function update(fn: (next: DeckDocument) => void) {
-    const next = structuredClone(doc()); fn(next); setDoc(next); setDirty(true);
+    const next = structuredClone(doc()); fn(next); syncSquadronArtwork(next.decks.squadron.cards); setDoc(next); setDirty(true);
   }
   function editCard(id: string, fn: (card: Card) => void) {
     update(next => { const card = next.decks[type()].cards.find(card => card.id === id); if (card) fn(card); });
@@ -144,12 +145,13 @@ export function DeckApp() {
     try { const path = await desktop.pickArtwork(); if (path) {
       setImages(cache => { const next = { ...cache }; delete next[path]; return next; });
       setImageErrors(errors => { const next = { ...errors }; delete next[path]; return next; });
-      editCard(id, card => { card.artwork = { kind: 'file', path }; });
+      if (type() === 'squadron') update(next => { const source = next.decks.squadron.cards[0]; if (source) source.artwork = { kind: 'file', path }; });
+      else editCard(id, card => { card.artwork = { kind: 'file', path }; });
     } }
     catch (error) { setStatus(String(error)); }
   }
   createEffect(() => {
-    const paths = new Set(doc().mode !== 'color' ? [] : deck().cards.flatMap(card => card.artwork.kind === 'file' ? [card.artwork.path] : []));
+    const paths = new Set(!showsArtwork(type(), doc().mode) ? [] : deck().cards.flatMap(card => card.artwork.kind === 'file' ? [card.artwork.path] : []));
     for (const path of paths) if (desktop && !images()[path] && !imageErrors()[path] && !pending.has(path)) {
       pending.add(path); setLoading(n => n + 1);
       desktop.readArtwork(path).then(prepareArtwork).then(data => setImages(cache => ({ ...cache, [path]: data })))
@@ -162,7 +164,7 @@ export function DeckApp() {
     if (source.kind === 'none') return '';
     if (source.kind === 'file') return images()[source.path] || '';
     const a = assets();
-    return ({ character: a?.defaultArtwork, objective: a?.defaultObjectiveArtwork, overdrive: a?.defaultOverdriveArtwork, vessel: a?.defaultVesselArtwork })[source.name] || '';
+    return ({ character: a?.defaultArtwork, objective: a?.defaultObjectiveArtwork, overdrive: a?.defaultOverdriveArtwork, vessel: a?.defaultVesselArtwork, squadron: '' })[source.name] || '';
   };
   const renderDocument = debounced(doc);
   const previewPending = () => renderDocument() !== doc();
@@ -173,12 +175,12 @@ export function DeckApp() {
     const card = renderSelectedCard();
     if (!assets() || !card || previewMode() !== 'card') return undefined;
     const snapshot = renderDocument();
-    const design = cardDesign(type(), snapshot.decks[type()].style, card, snapshot.mode !== 'color' ? '' : resolveArtwork(card));
+    const design = cardDesign(type(), snapshot.decks[type()].style, card, showsArtwork(type(), snapshot.mode) ? resolveArtwork(card) : '');
     design.mode = snapshot.mode;
     return renderCard(design, assets()!, measure, 'selected-card');
   });
   const previewZoom = () => previewMode() === 'sheet' ? sheetZoom() : cardZoom();
-  const selectedImageMissing = () => doc().mode === 'color' && selectedCard()?.artwork.kind === 'file' && !resolveArtwork(selectedCard()!);
+  const selectedImageMissing = () => showsArtwork(type(), doc().mode) && selectedCard()?.artwork.kind === 'file' && !resolveArtwork(selectedCard()!);
   async function exportCard(format: 'svg' | 300 | 600) {
     const card = singleCard(); if (!card || selectedImageMissing() || previewPending()) return;
     const name = (selectedCard()?.content.title || 'card').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'card';
@@ -194,7 +196,7 @@ export function DeckApp() {
   const selectedExportPage = () => Math.max(1, Math.min(exportPage(), sheets()?.pages.length || 1));
   const sheetExportDisabled = () => busy() || previewPending() || loading() > 0 || missing().length > 0 || !sheets()?.pages.length || !!sheets()?.warnings.length;
   const cardExportDisabled = () => !singleCard() || busy() || previewPending() || selectedImageMissing();
-  const missing = () => doc().mode !== 'color' ? [] : deck().cards.filter(card => card.artwork.kind === 'file' && !!imageErrors()[card.artwork.path]);
+  const missing = () => !showsArtwork(type(), doc().mode) ? [] : deck().cards.filter(card => card.artwork.kind === 'file' && !!imageErrors()[card.artwork.path]);
   async function exportPDF(page?: number) {
     if (!desktop || previewPending()) return;
     if (page !== undefined && (page < 1 || page > (sheets()?.pages.length || 0))) return;
@@ -216,7 +218,7 @@ export function DeckApp() {
     finally { setBusy(false); }
   }
   const field = (card: () => Card, key: 'title' | 'subtitle' | 'code' | 'heading', name: string) => <label>{name}<input value={card().content[key]} maxLength={key === 'code' ? 100 : 200} onInput={e => editContent(card().id, key, e.currentTarget.value)} /></label>;
-  const numberField = (card: () => Card, key: 'movementMin' | 'movementMax' | 'attackValue' | 'attackMin' | 'attackMax', name: string) => <label>{name}<input type="number" min="0" max="99" value={card().content[key]} onChange={e => editContent(card().id, key, Math.max(0, Math.min(99, Math.round(+e.currentTarget.value || 0))))} /></label>;
+  const numberField = (card: () => Card, key: 'movementMin' | 'movementMax' | 'attackValue' | 'attackMin' | 'attackMax' | 'chargeValue' | 'chargeMin' | 'chargeMax', name: string) => <label>{name}<input type="number" min="0" max="99" value={card().content[key]} onChange={e => editContent(card().id, key, Math.max(0, Math.min(99, Math.round(+e.currentTarget.value || 0))))} /></label>;
   return <Show when={!restoring()} fallback={<p class="deck-notice" role="status">Reopening your last document…</p>}><div class="deck-app">
     <header class="deck-toolbar">
       <button disabled={busy()} onClick={async () => { if (discardOK()) { await desktop?.useDocument(null); setDoc(createDocument()); setFile('Untitled document'); setDirty(true); setEpoch(n => n + 1); setExpanded(undefined); setUndoDelete(undefined); } }}>New document</button>
@@ -230,7 +232,7 @@ export function DeckApp() {
     <Show when={!desktop}><div class="deck-notice">Desktop preview — open the Electron app to save documents and link local artwork.</div></Show>
     <Show when={tab() === 'style'} fallback={<div class="deck-workspace">
       <aside class="deck-sidebar">
-        <div class="deck-card-actions"><button onClick={() => { const card = createCard(type(), deck().style); card.content.title = 'NEW CARD'; update(next => next.decks[type()].cards.push(card)); setExpanded(card.id); }}>New card</button><Show when={undoDelete()}><button onClick={() => { const undo = undoDelete()!; update(next => next.decks[undo.type].cards.splice(undo.index, 0, undo.card)); setUndoDelete(undefined); }}>Undo delete</button></Show></div>
+        <div class="deck-card-actions"><button onClick={() => { const card = createCard(type(), deck().style); card.content.title = 'NEW CARD'; if (type() === 'squadron' && deck().cards[0]) card.artwork = structuredClone(deck().cards[0].artwork); update(next => next.decks[type()].cards.push(card)); setExpanded(card.id); }}>New card</button><Show when={undoDelete()}><button onClick={() => { const undo = undoDelete()!; update(next => next.decks[undo.type].cards.splice(undo.index, 0, undo.card)); setUndoDelete(undefined); }}>Undo delete</button></Show></div>
         <For each={deck().cards.map(card => card.id)}>{id => {
           const card = () => deck().cards.find(card => card.id === id)!;
           const artworkDesign = createMemo(() => {
@@ -247,27 +249,44 @@ export function DeckApp() {
               <label>Copies<input type="number" min="1" max="100" value={card().copies} onChange={e => editCard(id, card => { card.copies = Math.min(100, Math.max(1, Math.round(+e.currentTarget.value || 1))); })}/></label>
               <Show when={type() === 'character' || type() === 'overdrive'}><fieldset><legend>Traits</legend><For each={traits}>{trait => <label class="check"><input type="checkbox" checked={card().content.traits.includes(trait)} onChange={e => editContent(id, 'traits', e.currentTarget.checked ? type() === 'overdrive' ? [trait] : [...card().content.traits, trait] : card().content.traits.filter(t => t !== trait))}/>{trait}</label>}</For></fieldset></Show>
               <Show when={type() === 'objective' || type() === 'vessel'}><label>Shields<select value={card().content.points} onChange={e => editContent(id, 'points', e.currentTarget.value)}><For each={[1,2,3,4,5,6,7,8,9]}>{n => <option value={n}>{n}</option>}</For></select></label></Show>
-              <Show when={type() === 'vessel'} fallback={<>{field(card, 'heading', 'Effect heading')}<label>Rules · Ctrl+B for bold<textarea rows="7" value={card().content.body} onKeyDown={e => boldShortcut(e, value => editContent(id, 'body', value))} onInput={e => editContent(id, 'body', e.currentTarget.value)}/></label></>}>
+              <Show when={type() !== 'squadron'}><Show when={type() === 'vessel'} fallback={<>{field(card, 'heading', 'Effect heading')}<label>Rules · Ctrl+B for bold<textarea rows="7" value={card().content.body} onKeyDown={e => boldShortcut(e, value => editContent(id, 'body', value))} onInput={e => editContent(id, 'body', e.currentTarget.value)}/></label></>}>
                 <div class="field-pair">{numberField(card, 'movementMin', 'Move minimum')}{numberField(card, 'movementMax', 'Move maximum')}</div>
-                {numberField(card, 'attackValue', 'Attack value')}<div class="field-pair">{numberField(card, 'attackMin', 'Range minimum')}{numberField(card, 'attackMax', 'Range maximum')}</div>
-                <label>Keywords · Ctrl+B for bold<textarea rows="3" value={card().content.keywords} onKeyDown={e => boldShortcut(e, value => editContent(id, 'keywords', value))} onInput={e => editContent(id, 'keywords', e.currentTarget.value)}/></label>
-              </Show>
+                <For each={['normal', 'charge'] as const}>{kind => {
+                  const enabled = kind === 'normal' ? 'attackEnabled' : 'chargeEnabled';
+                  const keyword = kind === 'normal' ? 'keywords' : 'chargeKeywords';
+                  return <fieldset class="vessel-action-editor"><label class="check"><input type="checkbox" checked={card().content[enabled]} onChange={e => editContent(id, enabled, e.currentTarget.checked)}/>{kind === 'normal' ? 'Normal action' : 'Charged action'}</label>
+                    <Show when={card().content[enabled]}><details open><summary>Attack settings</summary>
+                      {numberField(card, kind === 'normal' ? 'attackValue' : 'chargeValue', 'Attack value')}
+                      <div class="field-pair">{numberField(card, kind === 'normal' ? 'attackMin' : 'chargeMin', 'Range minimum')}{numberField(card, kind === 'normal' ? 'attackMax' : 'chargeMax', 'Range maximum')}</div>
+                      <label>Keywords · Ctrl+B for bold<textarea rows="3" value={card().content[keyword]} onKeyDown={e => boldShortcut(e, value => editContent(id, keyword, value))} onInput={e => editContent(id, keyword, e.currentTarget.value)}/></label>
+                    </details></Show>
+                  </fieldset>;
+                }}</For>
+              </Show></Show>
+              <Show when={type() !== 'squadron' || deck().cards[0]?.id === id} fallback={<p>Image and placement follow {deck().cards[0]?.content.code || 'the first Squadron card'}. Edit the image there.</p>}>
+              <Show when={type() === 'squadron'}><p>Image, zoom, rotation and placement apply to every Squadron card.</p></Show>
               <label>Artwork<span class="artwork-path">{card().artwork.kind === 'file' ? (card().artwork as { path: string }).path : card().artwork.kind === 'bundled' ? 'Bundled example' : 'None'}</span></label>
-              <div class="card-actions"><button disabled={!desktop} onClick={() => chooseArtwork(id)}>Choose local image</button><button onClick={() => editCard(id, card => { card.artwork = { kind: 'none' }; })}>Remove</button></div>
+              <div class="card-actions"><button disabled={!desktop} onClick={() => chooseArtwork(id)}>{type() === 'squadron' ? 'Choose shared image' : 'Choose local image'}</button><button onClick={() => type() === 'squadron' ? update(next => { const source = next.decks.squadron.cards[0]; if (source) source.artwork = { kind: 'none' }; }) : editCard(id, card => { card.artwork = { kind: 'none' }; })}>Remove</button></div>
               <Show when={assets() && artworkDesign()?.content[type()].artwork}><ImagePositioner assets={assets()!} design={artworkDesign()!} onMove={(x, y) => editCard(id, card => { card.content.imageOffsetX = x; card.content.imageOffsetY = y; })}/></Show>
               <label>Image zoom · {card().content.imageZoom}%<input aria-label="Image zoom" type="range" min="25" max="300" value={card().content.imageZoom} onInput={e => editContent(id, 'imageZoom', +e.currentTarget.value)}/></label>
               <For each={['imageRotation'] as const}>{key => <label>{key === 'imageRotation' ? 'Rotation' : key === 'imageOffsetX' ? 'X offset' : 'Y offset'} · {card().content[key]}{key === 'imageRotation' ? '°' : '%'}<input type="range" min={-180} max={180} value={card().content[key]} onInput={e => editContent(id, key, +e.currentTarget.value)}/></label>}</For>
               <button onClick={() => editCard(id, card => { Object.assign(card.content, { imageZoom: 100, imageRotation: 0, imageOffsetX: 0, imageOffsetY: 0, imageHorizontal: 'center', imagePosition: 50, imageFit: 'cover' }); })}>Reset image placement</button>
+              </Show>
             </div></Show>
           </article>;
         }}</For>
         <Show when={!deck().cards.length}><p class="empty-deck">No cards yet. Add a new card to begin.</p></Show>
       </aside>
       <main class="sheet-workspace">
-        <div class="sheet-toolbar"><label>Paper<select value={doc().paper} onChange={e => update(next => { next.paper = e.currentTarget.value as DeckDocument['paper']; })}><option value="a4">A4</option><option value="letter">US Letter</option></select></label><label>Bleed<select value={doc().bleed} onChange={e => update(next => { next.bleed = +e.currentTarget.value as 3 | 5; })}><option value="5">5 mm</option><option value="3">3 mm</option></select></label><span>{sheets()?.geometry.capacity || 0} cards / sheet · {sheets()?.pages.length || 0} pages</span></div>
+        <div class="sheet-pages" ref={observeSheetWidth}><Show when={previewMode() === 'sheet'} fallback={<Show when={singleCard()} fallback={<p class="empty-deck">Add a card to preview it here.</p>}><figure style={{ width: `${Math.min(sheetWidth(), type() === 'overdrive' ? 500 : 850) * cardZoom() / 100}px` }}><figcaption>{selectedCard()?.content.title || 'UNTITLED'}</figcaption><div class="individual-card-preview" innerHTML={singleCard()?.svg || ''}/></figure></Show>}><For each={sheets()?.pages || []}>{(svg, index) => <figure style={{ width: `${Math.min(sheetWidth(), 794) * sheetZoom() / 100}px` }}><figcaption>Page {index() + 1}</figcaption><div class="sheet-preview" innerHTML={svg}/></figure>}</For></Show></div>
+      </main>
+      <aside class="preview-controls" aria-label="Preview and export controls">
+        <div class="sheet-toolbar"><label>Paper<select value={doc().paper} onChange={e => update(next => { next.paper = e.currentTarget.value as DeckDocument['paper']; })}><option value="a4">A4</option><option value="letter">US Letter</option></select></label><label>Bleed<select value={doc().bleed} onChange={e => update(next => { next.bleed = +e.currentTarget.value as 3 | 5; })}><option value="5">5 mm</option><option value="3">3 mm</option></select></label><label class="check"><input type="checkbox" checked={doc().cropSheet} onChange={e => update(next => { next.cropSheet = e.currentTarget.checked; })}/>Crop outer margins</label><span>{sheets()?.geometry.capacity || 0} cards / sheet · {sheets()?.pages.length || 0} pages</span></div>
+
         <Show when={loading() > 0}><p class="deck-notice">Loading local artwork…</p></Show>
         <For each={missing()}>{card => <p class="deck-notice">Missing image for {card.content.title}. Choose its replacement in the card editor.</p>}</For>
         <For each={sheets()?.warnings || []}>{warning => <p class="deck-notice">{warning}</p>}</For>
+        <div class="sheet-zoom"><label>{previewMode() === 'sheet' ? 'Sheet' : 'Card'} zoom · {previewZoom()}%<input aria-label="Preview zoom" type="range" min="50" max="300" step="5" value={previewZoom()} onInput={e => setPreviewZoom(+e.currentTarget.value)}/></label><button onClick={() => setPreviewZoom(100)}>Fit {previewMode()}</button></div>
         <nav class="preview-switch" aria-label="Deck preview"><button aria-pressed={previewMode() === 'card'} onClick={() => setPreviewMode('card')}>Card</button><button aria-pressed={previewMode() === 'sheet'} onClick={() => setPreviewMode('sheet')}>Sheet</button></nav>
         <fieldset class="deck-exports"><legend>Export</legend>
           <button disabled={!desktop || sheetExportDisabled()} onClick={() => void exportPDF()}>Deck PDF</button>
@@ -282,14 +301,13 @@ export function DeckApp() {
             <button disabled={sheetExportDisabled()} onClick={() => void exportPagePNG(selectedExportPage() - 1, 600)}>PNG · 600 DPI</button>
           </Show>
         </fieldset>
-        <div class="sheet-zoom"><label>{previewMode() === 'sheet' ? 'Sheet' : 'Card'} zoom · {previewZoom()}%<input aria-label="Preview zoom" type="range" min="50" max="300" step="5" value={previewZoom()} onInput={e => setPreviewZoom(+e.currentTarget.value)}/></label><button onClick={() => setPreviewZoom(100)}>Fit {previewMode()}</button></div>
-        <div class="sheet-pages" ref={observeSheetWidth}><Show when={previewMode() === 'sheet'} fallback={<Show when={singleCard()} fallback={<p class="empty-deck">Add a card to preview it here.</p>}><figure style={{ width: `${Math.min(sheetWidth(), type() === 'overdrive' ? 500 : 850) * cardZoom() / 100}px` }}><figcaption>{selectedCard()?.content.title || 'UNTITLED'}</figcaption><div class="individual-card-preview" innerHTML={singleCard()?.svg || ''}/></figure></Show>}><For each={sheets()?.pages || []}>{(svg, index) => <figure style={{ width: `${Math.min(sheetWidth(), 794) * sheetZoom() / 100}px` }}><figcaption>Page {index() + 1}</figcaption><div class="sheet-preview" innerHTML={svg}/></figure>}</For></Show></div>
-      </main>
+        <Show when={doc().cropSheet}><details class="crop-details"><summary>Crop details</summary><p class="deck-notice">Page cropped to the outer card edges; card size, spacing and cards per sheet stay unchanged. Exported page: {sheets()?.geometry.width.toFixed(1)} × {sheets()?.geometry.height.toFixed(1)} mm. Use Fit to A4 at the library.</p></details></Show>
+      </aside>
     </div>}>
       <Show when={consoleStyle()} fallback={<Show keyed when={`${type()}-${epoch()}`}>{key => { const layout = key.split('-')[0] as DeckType; return <div class="desktop-style"><Studio initialDesign={{ ...doc().decks[layout].style, mode: doc().mode }} lockedLayout={layout} onChange={style => styleChanged(style, layout)}/></div>; }}</Show>}><Show keyed when={`console-${epoch()}`}>{key => <div class="desktop-style" data-preview-key={key}><Studio initialDesign={{ ...doc().consoleStyle, layout: 'console', mode: doc().mode }} lockedLayout="console" onChange={style => { const clean = cleanStyle(style); if (JSON.stringify(clean) !== JSON.stringify(doc().consoleStyle)) update(next => { next.consoleStyle = clean; next.mode = clean.mode; shareGlobalStyle(next, clean); }); }}/></div>}</Show></Show>
     </Show>
     <footer class="deck-status" role="status">{busy() ? 'Working…' : status() || (dirty() ? 'Unsaved changes' : 'All changes saved')}<span>Artwork stays on your computer</span></footer>
-    <div class="deck-print"><For each={sheets()?.pages || []}>{svg => <div class="deck-print-page" innerHTML={svg}/>}</For></div>
-    <style>{`@media print { @page { size: ${doc().paper === 'a4' ? 'A4' : 'letter'} portrait; margin: 0; } }`}</style>
+    <div class="deck-print"><For each={sheets()?.pages || []}>{svg => <div class="deck-print-page" innerHTML={namespaceSvg(svg, "print")}/>}</For></div>
+    <style>{tab() === 'decks' ? `@media print { @page { size: ${sheets()?.geometry.width || 210}mm ${sheets()?.geometry.height || 297}mm; margin: 0; } }` : ''}</style>
   </div></Show>;
 }

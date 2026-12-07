@@ -1,7 +1,8 @@
+import { namespaceSvg, consolePrintPage } from './svg-output';
 import { GlobalStyleControls } from './GlobalStyleControls';
 import { ConsoleControls } from './ConsoleControls';
 import { renderConsole } from './console-render';
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createUniqueId, createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { dataURL, loadAssets, type Assets } from './assets';
 import { colorPalette, defaultParameters, designSchema, dimensions, formats, layouts, newDesign, printPalette, traits, type Design, type Layout, type Palette } from './model';
@@ -14,6 +15,8 @@ import { debounced } from './debounced';
 
 const STORAGE = 'overdrive-layout-studio-guild-preset-v1';
 export function Studio(props: { initialDesign?: Design; onChange?: (design: Design) => void; lockedLayout?: Layout } = {}) {
+  const svgId = createUniqueId().replace(/[^a-zA-Z0-9_-]/g, '');
+  let renderRevision = 0;
   const [design, setDesign] = createStore<Design>(props.initialDesign ? designSchema.parse(props.initialDesign) : newDesign());
   const [assets, setAssets] = createSignal<Assets>();
   const [message, setMessage] = createSignal('Loading local fonts and symbols…');
@@ -30,8 +33,8 @@ export function Studio(props: { initialDesign?: Design; onChange?: (design: Desi
   const designSnapshot = createMemo<Design>(() => JSON.parse(JSON.stringify(design)));
   const renderDesign = debounced(designSnapshot);
   const previewPending = () => designSnapshot() !== renderDesign();
-  const preview = createMemo(() => assets() ? renderCard(renderDesign(), assets()!, measure, 'card', bleed()) : undefined);
-  const systemPreview = createMemo(() => assets() && renderDesign().layout === 'console' ? renderConsole(renderDesign(), assets()!, measure, 'system-strip', bleed(), true) : undefined);
+  const preview = createMemo(() => assets() ? renderCard(renderDesign(), assets()!, measure, `${svgId}-card-${++renderRevision}`, bleed()) : undefined);
+  const systemPreview = createMemo(() => assets() && renderDesign().layout === 'console' ? renderConsole(renderDesign(), assets()!, measure, `${svgId}-system-strip`, bleed(), true) : undefined);
   const dim = () => dimensions(design);
   const content = () => design.content[design.layout];
   const bodyLineSpacing = () => design.parameters.bodyLineSpacings[design.layout] ?? (design.layout === 'overdrive' ? 2 : design.parameters.lineSpacing);
@@ -44,7 +47,7 @@ export function Studio(props: { initialDesign?: Design; onChange?: (design: Desi
         const loaded = await loadAssets();
         await Promise.all(Object.values(design.content).map(content => prepareArtwork(content.artwork)));
         setAssets(loaded);
-        const examples = { character: loaded.defaultArtwork, objective: loaded.defaultObjectiveArtwork, overdrive: loaded.defaultOverdriveArtwork, vessel: loaded.defaultVesselArtwork, console: '', open: '' };
+        const examples = { character: loaded.defaultArtwork, objective: loaded.defaultObjectiveArtwork, overdrive: loaded.defaultOverdriveArtwork, vessel: loaded.defaultVesselArtwork, squadron: '', console: '', open: '' };
         if (!design.content[design.layout].artwork) setDesign('content', design.layout, 'artwork', examples[design.layout] || '');
         setMessage('');
       } catch (error) { setMessage(String(error)); }
@@ -160,8 +163,8 @@ export function Studio(props: { initialDesign?: Design; onChange?: (design: Desi
     imageInput.value = '';
   }
   const exportLayouts = () => [
-    { card: preview()!, suffix: design.layout === 'console' ? '-console' : '' },
-    ...(design.layout === 'console' && systemPreview() ? [{ card: renderConsole(renderDesign(), assets()!, measure, 'export-systems', bleed(), true), suffix: '-systems' }] : []),
+    { card: design.layout === 'console' ? consolePrintPage(preview()!) : preview()!, suffix: design.layout === 'console' ? '-console' : '' },
+    ...(design.layout === 'console' && systemPreview() ? [{ card: consolePrintPage(renderConsole(renderDesign(), assets()!, measure, 'export-systems', bleed(), true)), suffix: '-systems' }] : []),
   ];
   function exportSVG() {
     if (!preview() || previewPending()) return;
@@ -182,7 +185,7 @@ export function Studio(props: { initialDesign?: Design; onChange?: (design: Desi
   }
   const field = (key: 'title' | 'subtitle' | 'heading' | 'code' | 'footer' | 'topDecoration' | 'inlineLeft' | 'inlineDivider' | 'inlineRight' | 'points', name: string) => <label>{name}<input value={content()[key]} maxLength={key === 'points' ? 20 : key === 'code' ? 100 : 200} onInput={e => setDesign('content', design.layout, key, e.currentTarget.value)} /></label>;
   const range = (key: 'line' | 'inset' | 'cross' | 'crossGap' | 'titleInset' | 'vesselTitleInset' | 'titleGap' | 'titleOffset' | 'symbolWidth' | 'symbolUprightExtra' | 'rightDecorationWidth' | 'overdriveDecorationWidth' | 'traitSize' | 'traitSpacing' | 'symbolHeight' | 'symbolX' | 'symbolY' | 'symbolGap' | 'titleSpacing' | 'titleWeight' | 'titleSize' | 'barThickness' | 'subtitleSize' | 'subtitleWeight' | 'bodySize' | 'lineSpacing' | 'effectHeadingSize' | 'effectHeadingGap' | 'leading' | 'artShare' | 'overdriveArtShare' | 'vesselArtShare' | 'objectiveArtShare' | 'textFrameMargin' | 'imageMargin' | 'decorationTextSize' | 'decorationTextWeight' | 'leftDecorationWidth', name: string, min: number, max: number, step = 1, suffix = '') => <label class="range-label"><span>{name}<output>{design.parameters[key]}{suffix}</output></span><input aria-label={name} type="range" min={min} max={max} step={step} value={design.parameters[key]} onInput={e => setDesign('parameters', key, +e.currentTarget.value)} /></label>;
-  const vesselNumber = (key: 'movementMin' | 'movementMax' | 'attackValue' | 'attackMin' | 'attackMax', label: string) => <label>{label}<input type="number" min="0" max="99" step="1" value={content()[key]} onChange={e => setDesign('content', 'vessel', key, Math.min(99, Math.max(0, Math.round(+e.currentTarget.value || 0))))} /></label>;
+  const vesselNumber = (key: 'movementMin' | 'movementMax' | 'attackValue' | 'attackMin' | 'attackMax' | 'chargeValue' | 'chargeMin' | 'chargeMax', label: string) => <label>{label}<input type="number" min="0" max="99" step="1" value={content()[key]} onChange={e => setDesign('content', 'vessel', key, Math.min(99, Math.max(0, Math.round(+e.currentTarget.value || 0))))} /></label>;
   return <div class="studio">
 
     <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={e => void importDesign(e.currentTarget.files?.[0])} />
@@ -204,7 +207,13 @@ export function Studio(props: { initialDesign?: Design; onChange?: (design: Desi
         <Show when={design.layout === 'character'}><label class="check"><input type="checkbox" checked={content().officer} onChange={e => setDesign('content', 'character', 'officer', e.currentTarget.checked)}/>Officer</label><Show when={content().officer}><label>Command<input type="number" min="0" max="99" value={content().command} onChange={e => setDesign('content', 'character', 'command', Math.max(0, Math.min(99, Math.round(+e.currentTarget.value || 0))))}/></label></Show></Show>
         <Show when={design.layout === 'character'}><label class="check"><input type="checkbox" checked={content().tags.includes('hub')} onChange={e => setDesign('content', 'character', 'tags', e.currentTarget.checked ? [...content().tags.filter(tag => tag !== 'hub'), 'hub'] : content().tags.filter(tag => tag !== 'hub'))}/>Hub</label></Show>
         <Show when={design.layout === 'objective' || design.layout === 'vessel'}><label>Shield value<select value={content().points} onChange={e => setDesign('content', design.layout, 'points', e.currentTarget.value)}><For each={['1', '2', '3', '4', '5', '6', '7', '8', '9']}>{value => <option value={value}>{value}</option>}</For></select></label></Show>
-        <Show when={design.layout === 'vessel'}><div class="field-pair">{vesselNumber('movementMin', 'Movement minimum')}{vesselNumber('movementMax', 'Movement maximum')}</div>{vesselNumber('attackValue', 'Attack value')}<div class="field-pair">{vesselNumber('attackMin', 'Attack range minimum')}{vesselNumber('attackMax', 'Attack range maximum')}</div><label>Special keywords<textarea rows="3" maxLength="12000" value={content().keywords} onKeyDown={e => boldShortcut(e, value => setDesign('content', 'vessel', 'keywords', value))} onInput={e => setDesign('content', 'vessel', 'keywords', e.currentTarget.value)} /></label></Show><Show when={design.layout !== 'vessel'}>{field('heading', 'Effect heading')}<label>Body text<textarea rows="5" maxLength="12000" value={content().body} onKeyDown={e => boldShortcut(e, value => setDesign('content', design.layout, 'body', value))} onInput={e => setDesign('content', design.layout, 'body', e.currentTarget.value)} /></label></Show>
+        <Show when={design.layout === 'vessel'}><div class="field-pair">{vesselNumber('movementMin', 'Movement minimum')}{vesselNumber('movementMax', 'Movement maximum')}</div><For each={['normal', 'charge'] as const}>{kind => {
+          const enabled = kind === 'normal' ? 'attackEnabled' : 'chargeEnabled';
+          const keyword = kind === 'normal' ? 'keywords' : 'chargeKeywords';
+          return <fieldset><label class="check"><input type="checkbox" checked={content()[enabled]} onChange={e => setDesign('content', 'vessel', enabled, e.currentTarget.checked)}/>{kind === 'normal' ? 'Normal action' : 'Charged action'}</label>
+            <Show when={content()[enabled]}><details open><summary>Attack settings</summary>{vesselNumber(kind === 'normal' ? 'attackValue' : 'chargeValue', 'Attack value')}<div class="field-pair">{vesselNumber(kind === 'normal' ? 'attackMin' : 'chargeMin', 'Range minimum')}{vesselNumber(kind === 'normal' ? 'attackMax' : 'chargeMax', 'Range maximum')}</div><label>Special keywords<textarea rows="3" maxLength="12000" value={content()[keyword]} onKeyDown={e => boldShortcut(e, value => setDesign('content', 'vessel', keyword, value))} onInput={e => setDesign('content', 'vessel', keyword, e.currentTarget.value)}/></label></details></Show>
+          </fieldset>;
+        }}</For></Show><Show when={design.layout !== 'vessel' && design.layout !== 'squadron'}>{field('heading', 'Effect heading')}<label>Body text<textarea rows="5" maxLength="12000" value={content().body} onKeyDown={e => boldShortcut(e, value => setDesign('content', design.layout, 'body', value))} onInput={e => setDesign('content', design.layout, 'body', e.currentTarget.value)} /></label></Show>
 
       </div></details></Show>
       <details><summary>Style <span class="chevron">⌄</span></summary><div class="detail-content">
@@ -233,7 +242,7 @@ export function Studio(props: { initialDesign?: Design; onChange?: (design: Desi
     <main class={`preview-pane ${background()}`}><div class="preview-toolbar"><span>{dim().width} × {dim().height} mm</span><div class="preview-options"><label><input type="checkbox" checked={bleed()} onChange={e => setBleed(e.currentTarget.checked)} />Bleed area</label><label><input type="checkbox" checked={guides()} onChange={e => setGuides(e.currentTarget.checked)} />Safe area</label><button aria-label="Toggle preview background" title="Toggle preview background" onClick={() => setBackground(background() === 'dark' ? 'light' : 'dark')}>◐</button></div></div>
       <div class="preview-viewport"><div class="preview-stage"><div class="card-shell" style={{ width: `${zoom()}%`, 'max-width': 'min(' + (1040 * zoom() / 100) + 'px, calc(max(300px, 100dvh - 250px) * ' + ((dim().width + (bleed() ? 10 : 0)) / (dim().height + (bleed() ? 10 : 0)) * zoom() / 100) + '))', 'aspect-ratio': `${dim().width + (bleed() ? 10 : 0)} / ${dim().height + (bleed() ? 10 : 0)}` }}><Show when={preview()} fallback={<div class="loading">{message()}</div>}><div class="card-preview" innerHTML={preview()!.svg}/><Show when={bleed()}><div class="cut-guide" style={{ inset: `${5 / (dim().height + 10) * 100}% ${5 / (dim().width + 10) * 100}%`, "border-radius": dim().rounded ? `${3 / dim().width * 100}% / ${3 / dim().height * 100}%` : "0" }}><span>Cut edge · 5 mm bleed</span></div></Show><Show when={guides()}><div class="safe-guide" style={{ inset: `${(bleed() ? 8 : 3) / (dim().height + (bleed() ? 10 : 0)) * 100}% ${(bleed() ? 8 : 3) / (dim().width + (bleed() ? 10 : 0)) * 100}%` }}><span>3 mm safe area</span></div></Show></Show></div></div></div>
 
-      <div class="preview-bottom"><Show when={preview()?.warnings.length}><div class="warnings" role="alert"><For each={preview()?.warnings}>{warning => <p>⚠ {warning}</p>}</For></div></Show><div class="bottom-controls"><label class="zoom-control">Zoom<input type="range" min="40" max="200" value={zoom()} onInput={e => setZoom(+e.currentTarget.value)} /><output>{zoom()}%</output></label><span class="scale-note">Export: {dim().width + (bleed() ? 10 : 0)} × {dim().height + (bleed() ? 10 : 0)} mm{bleed() ? " · 5 mm bleed" : ""}</span></div><div class="export-bar"><Show when={message()}><p role="status">{message()}</p></Show><div><button disabled={!preview() || previewPending()} onClick={exportSVG}>Export SVG ↗</button><button disabled={!preview() || previewPending() || busy()} onClick={() => void exportPNG(300)}>{busy() ? 'Exporting…' : 'PNG · 300 DPI'}</button><button disabled={!preview() || previewPending() || busy()} onClick={() => void exportPNG(600)}>{busy() ? 'Exporting…' : 'PNG · 600 DPI'}</button><button class="primary" disabled={!preview() || previewPending()} onClick={() => window.print()}>Print / PDF</button></div></div></div>
-    </main></div><div class="print-output"><div innerHTML={preview()?.svg || ''}/><Show when={design.layout === 'console' && systemPreview()}><div class="print-system-page" innerHTML={systemPreview()!.svg}/></Show></div><style>{`@media print { .print-system-page { break-before: page; page: system-strip; } @page system-strip { size: ${210 + (bleed() ? 10 : 0)}mm ${38 + (bleed() ? 10 : 0)}mm; margin: 0; } @page { size: ${dim().width + (bleed() ? 10 : 0)}mm ${dim().height + (bleed() ? 10 : 0)}mm; margin: 0; } }`}</style>
+      <div class="preview-bottom"><Show when={preview()?.warnings.length}><div class="warnings" role="alert"><For each={preview()?.warnings}>{warning => <p>⚠ {warning}</p>}</For></div></Show><div class="bottom-controls"><label class="zoom-control">Zoom<input type="range" min="40" max="200" value={zoom()} onInput={e => setZoom(+e.currentTarget.value)} /><output>{zoom()}%</output></label><span class="scale-note">{design.layout === 'console' ? 'A4 page · A5 console · 100% scale. Artwork: ' : 'Export: '} {dim().width + (bleed() ? 10 : 0)} × {dim().height + (bleed() ? 10 : 0)} mm{bleed() ? " · 5 mm bleed" : ""}</span></div><div class="export-bar"><Show when={message()}><p role="status">{message()}</p></Show><div><button disabled={!preview() || previewPending()} onClick={exportSVG}>Export SVG ↗</button><button disabled={!preview() || previewPending() || busy()} onClick={() => void exportPNG(300)}>{busy() ? 'Exporting…' : 'PNG · 300 DPI'}</button><button disabled={!preview() || previewPending() || busy()} onClick={() => void exportPNG(600)}>{busy() ? 'Exporting…' : 'PNG · 600 DPI'}</button><button class="primary" disabled={!preview() || previewPending()} onClick={() => { document.body.dataset.studioPrint = "true"; window.print(); delete document.body.dataset.studioPrint; }}>Print / PDF</button></div></div></div>
+    </main></div><div class="print-output"><div innerHTML={namespaceSvg(preview() ? (design.layout === 'console' ? consolePrintPage(preview()!).svg : preview()!.svg) : '', 'print')}/><Show when={design.layout === 'console' && systemPreview()}><div class="print-system-page" innerHTML={namespaceSvg(consolePrintPage(systemPreview()!).svg, 'print')}/></Show></div><style>{`@media print { .print-system-page { break-before: page; page: system-strip; } @page system-strip { size: 297mm 210mm; margin: 0; } @page { size: ${design.layout === 'console' ? 297 : dim().width + (bleed() ? 10 : 0)}mm ${design.layout === 'console' ? 210 : dim().height + (bleed() ? 10 : 0)}mm; margin: 0; } }`}</style>
   </div>;
 }

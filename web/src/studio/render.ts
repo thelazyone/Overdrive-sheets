@@ -1,7 +1,12 @@
+import {traitBounds} from './trait-bounds';
+import { frameCross } from './frame-cross';
+import { statTextWidth } from './stat-symbols';
+import {shootingSymbol,movementSymbol} from './action-symbols';
+import { CARD_UNIT_MM } from './console-model';
 import { roundedContour, type Point } from './rounded-contour';
 import { DECORATION_BADGE } from './decoration-metrics';
 import { renderConsole } from './console-render';
-import { dimensions, type Design } from './model';
+import { dimensions, showsArtwork, type Design } from './model';
 import type { Assets } from './assets';
 import { artworkSize, imagePlacement } from './image-geometry';
 // Pasted text can contain invisible control characters that HTML tolerates but
@@ -66,10 +71,7 @@ export function titleFingerprint(title: string): string {
   return hash.toString(16).toUpperCase().padStart(16, '0');
 }
 // Visible alpha bounds in the repository's 420×420 trait PNGs.
-const traitBounds: Record<string, [number, number, number, number]> = {
-  Trade: [39, 80, 341, 259], Military: [79, 50, 261, 320],
-  Exploration: [3, 33, 387, 353], Science: [69, 69, 282, 282], Diplomacy: [79, 42, 262, 335],
-};
+
 export function contrastText(color: string) {
   const channels = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 > 0.179 ? '#000000' : '#ffffff';
@@ -117,10 +119,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
   }
   function frameCrosses(y: number, omitLeft = false) {
     for (const x of omitLeft ? [w - m] : [m, w - m]) {
-      const crossPath = `M${d.layout === 'overdrive' && p.barcode && y === h - m && x === w - m ? x : x - p.cross} ${y}H${x + p.cross}M${x} ${y - p.cross}V${y + p.cross}`;
-      // Clearance follows the arms rather than erasing a square of artwork.
-      parts.push(`<path d="${crossPath}" fill="none" stroke="${pal.background}" stroke-width="${p.line + 2 * p.crossGap}" stroke-linecap="square"/>`);
-      parts.push(`<path d="${crossPath}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/>`);
+      parts.push(frameCross(x, y, p.cross, p.crossGap, p.line, pal.background, pal.light, !(d.layout === 'overdrive' && p.barcode && y === h - m && x === w - m)));
     }
   }
   // Titillium's bundled faces stop at 700. Extra mini-text weight is a
@@ -131,11 +130,6 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     const fitted = Math.min(size, size * maxWidth / Math.max(1, measured));
     if (text && fitted < size * 0.6) warnings.push('A heading is very long; shorten it for a readable print.');
     return `<text x="${x}" y="${y}" fill="${fill}" font-family="${heading ? 'StudioHeading' : 'StudioBody'}" font-weight="${heading ? weight : Math.min(weight, 700)}" ${heading ? '' : miniStroke(fitted, fill, weight)} font-size="${fitted}" letter-spacing="${spacing * fitted / size}">${escapeXML(text)}</text>`;
-  }
-  function statNumber(text: string, x: number, y: number, width: number, height: number, color: string) {
-    const size = Math.min(height * 0.68, height * 0.68 * (width - height * 0.2) / Math.max(1, measure(text, height * 0.68, true, 700)));
-    const metrics = measure.ink?.(text, size, 700) ?? { ascent: size * 0.75, descent: 0, width: measure(text, size, true, 700), left: 0 };
-    parts.push(`<text x="${x + width / 2 + (metrics.left ?? 0) - metrics.width / 2}" y="${y + height / 2 + (metrics.ascent - metrics.descent) / 2}" fill="${color}" font-family="StudioHeading" font-weight="700" font-size="${size}">${escapeXML(text)}</text>`);
   }
   function inlineLabel(text: string, x: number, y: number, vertical: boolean, maxWidth: number, name: string) {
     if (!text.trim()) return;
@@ -177,7 +171,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
   let imageFrame: { x: number; y: number; width: number; height: number } | undefined;
   function art(x: number, y: number, width: number, height: number) {
     imageFrame = { x, y, width: Math.max(1, width), height: Math.max(1, height) };
-    if (d.mode !== 'color') return;
+    if (!showsArtwork(d.layout, d.mode)) return;
     width = Math.max(1, width); height = Math.max(1, height);
     parts.push(`<mask id="${prefix}-art-cutout" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${width}" height="${height}" style="mask-type:luminance">${rect(x, y, width, height, '#ffffff')}<path d="${artworkCutout}" fill="#000000" stroke="#000000" stroke-width="${2 * p.imageMargin}" stroke-linejoin="miter"/></mask><g data-image-frame="true" mask="url(#${prefix}-art-cutout)">`);
     const imageOutline = panelCutout || roundedContour([[x,y],[x+width,y],[x+width,y+height],[x,y+height]], detailRadius, {w,h,b});
@@ -212,17 +206,11 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     const iconSize = p.traitSize, iconGap = p.traitSpacing;
     const traitWidths = c.traits.map(trait => iconSize * traitBounds[trait][2] / traitBounds[trait][3]);
     const ink = (text: string, size: number, weight = 700) => measure.ink?.(text, size, weight) ?? { ascent: size * 0.75, descent: 0, width: size * 0.15 };
-    const nominalCap = ink('O', p.titleSize, p.titleWeight);
-    let movementHeight = nominalCap.ascent + nominalCap.descent;
-    let movementWidth = movementHeight * 3.1;
-    const iconWidth = (d.layout === 'character' || d.layout === 'overdrive') ? traitWidths.reduce((sum, width) => sum + width, 0) + Math.max(0, c.traits.length - 1) * iconGap : d.layout === 'vessel' ? 55 + movementWidth + 12 : d.layout === 'objective' ? 55 : 0;
+    const iconWidth = (d.layout === 'character' || d.layout === 'overdrive') ? traitWidths.reduce((sum, width) => sum + width, 0) + Math.max(0, c.traits.length - 1) * iconGap : (d.layout === 'vessel' || d.layout === 'objective') ? (ink('O', p.titleSize, p.titleWeight).ascent + ink('O', p.titleSize, p.titleWeight).descent) * 1.4 * 2 / Math.sqrt(3) + 16 : 0;
     const traitsRight = w - m - p.line / 2 - 6;
     const titleRight = d.layout === 'character' ? traitsRight : w - start;
     const titleSpace = Math.max(1, titleRight - titleX - iconWidth - 16);
     const titleSize = Math.min(p.titleSize, p.titleSize * titleSpace / Math.max(1, measure(c.title, p.titleSize, true, p.titleWeight) + Math.max(0, [...c.title].length - 1) * p.titleSpacing));
-    const fittedCap = ink('O', titleSize, p.titleWeight);
-    movementHeight = fittedCap.ascent + fittedCap.descent;
-    movementWidth = movementHeight * 3.1;
     // O deliberately excludes accents; I provides the actual ink width, not its advance.
     const titleY = frameTop - 2 - p.titleGap - ink('O', titleSize, p.titleWeight).descent;
     const symbolY = titleY - ink('O', titleSize, p.titleWeight).ascent;
@@ -274,30 +262,41 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       parts.push(`<mask id="${prefix}-trait-${trait}" mask-type="alpha"><svg data-trait="${trait}" x="${x}" y="${y}" width="${width}" height="${iconSize}" viewBox="${bounds.join(' ')}"><image href="${assets.icons[trait] || ''}" width="420" height="420"/></svg></mask>`);
       parts.push(rect(x, y, width, iconSize, pal.text, `mask="url(#${prefix}-trait-${trait})"`));
     });
-    let decorationBottom = h - m;
-    if (d.layout === 'objective' || d.layout === 'vessel') {
-      const shieldValue = String(Math.min(9, Math.max(1, Math.round(Number(c.points) || 1))));
-      const badgeRadius = 21;
-      const badgeX = traitsRight - badgeRadius - (d.layout === 'vessel' ? movementWidth + 12 : 0);
+    if (d.layout === 'vessel' || d.layout === 'objective') {
       const cap = ink('O', titleSize, p.titleWeight);
-      const badgeY = titleY + (cap.descent - cap.ascent) / 2;
-      parts.push(`<circle data-shield="${shieldValue}" cx="${badgeX}" cy="${badgeY}" r="${badgeRadius}" fill="none" stroke="${pal.text}" stroke-width="${p.line}"/>`);
-      const nominalDigit = ink(shieldValue, 40);
-      const digitSize = 40 * Math.min(1, (badgeRadius * 1.4 - p.line) / Math.max(nominalDigit.width, nominalDigit.ascent + nominalDigit.descent));
-      const digit = ink(shieldValue, digitSize);
-      parts.push(`<text data-shield-digit="true" x="${badgeX + (digit.left ?? 0) - digit.width / 2}" y="${badgeY + (digit.ascent - digit.descent) / 2}" text-anchor="start" fill="${pal.text}" font-family="StudioHeading" font-weight="700" font-size="${digitSize}">${shieldValue}</text>`);
-      if (p.shieldBarcode) edgeBarcode(shieldValue, badgeX - 35, -b, 70, Math.max(0, badgeY - badgeRadius - 8 + b), 'shield');
-      if (d.layout === 'vessel') {
-        const x = traitsRight - movementWidth, y = badgeY - movementHeight / 2;
-        const tip = movementHeight / 2, gap = movementHeight * 0.25;
-        const color = d.mode !== 'color' ? '#000000' : pal.text;
-        parts.push(`<g data-vessel-movement="true" transform="translate(${x} ${y})"><path d="M 0 0 H ${movementWidth - tip} L ${movementWidth} ${tip} L ${movementWidth - tip} ${movementHeight} H 0 Z M ${movementWidth - tip - gap} 0 L ${movementWidth - gap} ${tip} L ${movementWidth - tip - gap} ${movementHeight}" fill="none" stroke="${color}" stroke-width="${p.line}" stroke-linejoin="miter"/>`);
-        const numberInset = movementHeight * 0.18;
-        statNumber(`${source.movementMin} – ${source.movementMax}`, numberInset, 0, movementWidth - tip - gap - numberInset, movementHeight, color);
-        parts.push('</g>');
+      const hexHeight = (cap.ascent + cap.descent) * 1.4;
+      const hexWidth = hexHeight * 2 / Math.sqrt(3);
+      const centerX = traitsRight - hexWidth / 2 - 8;
+      const centerY = titleY + (cap.descent - cap.ascent) / 2;
+      const vertices: Point[] = Array.from({ length: 6 }, (_, i) => {
+        const angle = i * Math.PI / 3;
+        return [centerX + hexWidth / 2 * Math.cos(angle), centerY + hexWidth / 2 * Math.sin(angle)];
+      });
+      const shieldValue = String(Math.min(9, Math.max(1, Math.round(Number(c.points) || 1))));
+      parts.push(`<g data-${d.layout}-shield="title"><path data-shield="${shieldValue}" data-shield-shape="hexagon" d="${roundedContour(vertices, detailRadius)}" fill="${pal.text}" stroke="none"/>`);
+      const shieldWeight = p.titleWeight;
+      const nominalSize = hexHeight;
+      const referenceInk = ink('2', nominalSize, shieldWeight);
+      const digitSize = nominalSize * Math.min(.69 * hexHeight / Math.max(1, referenceInk.ascent + referenceInk.descent), .62 * hexWidth / Math.max(1, referenceInk.width));
+      const digitInk = ink(shieldValue, digitSize, shieldWeight);
+      if (shieldValue === '1') {
+        const glyphHeight = (referenceInk.ascent + referenceInk.descent) * digitSize / nominalSize;
+        // Angular custom one: 22%-height stem, diagonal terminal, optical left shift.
+        const glyphX = centerX - glyphHeight * .31;
+        const glyphY = centerY - glyphHeight / 2;
+        parts.push(`<path data-shield-digit="true" data-shield-glyph="one" data-glyph-height="${glyphHeight}" d="M0 26L28 0H50V100H28V31L15 44Z" transform="translate(${glyphX} ${glyphY}) scale(${glyphHeight / 100})" fill="${pal.background}"/>`);
+      } else {
+        parts.push(`<text data-shield-digit="true" x="${centerX + (digitInk.left ?? 0) - digitInk.width / 2}" y="${centerY + (digitInk.ascent - digitInk.descent) / 2}" fill="${pal.background}" font-family="StudioHeading" font-weight="${shieldWeight}" font-size="${digitSize}">${shieldValue}</text>`);
       }
+      parts.push('</g>');
+      if (d.layout === 'objective' && p.shieldBarcode) edgeBarcode(shieldValue, centerX - 35, -b, 70, Math.max(0, centerY - hexHeight / 2 - 8 + b), 'shield');
     }
-    if (d.layout === 'objective') {
+    let decorationBottom = h - m;
+    if (d.layout === 'squadron') {
+      const panelInset = p.line / 2 + p.imageMargin;
+      const imageLeft = m + panelInset + p.leftDecorationWidth;
+      art(imageLeft, frameTop + panelInset, w - m - panelInset - imageLeft, h - m - frameTop - 2 * panelInset);
+    } else if (d.layout === 'objective') {
       const panelInset = p.line / 2 + p.imageMargin;
       const textStart = m + panelInset + p.leftDecorationWidth;
       const panelTop = frameTop + panelInset;
@@ -344,20 +343,114 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const rightTop = dividerY + rightInset;
       const bodyX = m + imageInset + leftStrip;
       if (d.layout === 'vessel') {
-        const rowWidth = Math.max(1, w - start - bodyX);
-        const statHeight = Math.min(p.bodySize * 1.8, Math.max(24, (bottom - dividerY) * 0.5));
-        const statWidth = Math.min(rowWidth, statHeight * 2.9);
-        const statX = bodyX + (rowWidth - statWidth) / 2;
-        const statY = dividerY + 12;
-        const valueWidth = statWidth * 0.35, chamfer = Math.min(d.console.diagonalCut*w/dim.width, statHeight/2);
+        const splitX = m + (w - 2 * m) * .70;
+        const shipCenterX = (splitX + w - m) / 2;
+        const crossPath = `M${splitX-p.cross} ${dividerY}H${splitX+p.cross}M${splitX} ${dividerY-p.cross}V${dividerY+p.cross}`;
+        parts.push(`<g data-vessel-column-divider="true">${line(splitX, dividerY, splitX, h+b)}<path d="${crossPath}" fill="none" stroke="${pal.background}" stroke-width="${p.line+2*p.crossGap}" stroke-linecap="square"/><path d="${crossPath}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/></g>`);
+        const availableHeight = Math.max(1, bottom - dividerY - 20);
+        const rowGap = 12;
+        const statHeight = Math.min(p.bodySize * 1.8, Math.max(1, (availableHeight - rowGap) / 2.2));
+        const sectionLabelSize = 20;
+        const sectionLabelInk = ink('OFFENSIVE CAPABILITIES', sectionLabelSize, 700);
+        const sectionLabelY = dividerY + 12 + sectionLabelInk.ascent;
+        // Balance content in the clear space between the heading and footer.
+        // Keep the symbol size independent of that space so stacked rows can fit later.
+        const contentTop = sectionLabelY + sectionLabelInk.descent;
+        const contentBottom = h - m;
+        const rowsTop = (contentTop + contentBottom - statHeight) / 2;
+        const symbolScale = statHeight / (d.console.iconSize * 1.3);
+        const rangeSize = d.console.featureSize * 1.36 * symbolScale;
+        const damageSize = d.console.bodySize * 1.44 * symbolScale;
+        parts.push(`<g data-vessel-section-labels="true">${label('OFFENSIVE CAPABILITIES', m + 18, sectionLabelY, sectionLabelSize, pal.light, splitX - m - 36, true, 700)}`);
+        const mobilityWidth = measure('MOBILITY', sectionLabelSize, true, 700);
+        parts.push(label('MOBILITY', w - m - 18 - mobilityWidth, sectionLabelY, sectionLabelSize, pal.light, w - m - splitX - 36, true, 700), '</g>');
         const inkColor = d.mode !== 'color' ? '#000000' : pal.accent;
-        parts.push(`<g data-vessel-stats="true" data-vessel-attack="true" transform="translate(${statX} ${statY})"><path d="M 0 0 H ${statWidth - chamfer} L ${statWidth} ${chamfer} V ${statHeight - chamfer} L ${statWidth - chamfer} ${statHeight} H 0 Z" fill="none" stroke="${inkColor}" stroke-width="${p.line}" stroke-linejoin="miter"/>`);
-        parts.push(rect(0, 0, valueWidth, statHeight, inkColor));
-        statNumber(String(source.attackValue), 0, 0, valueWidth, statHeight, d.mode !== 'color' ? '#ffffff' : pal.background);
-        statNumber(`${source.attackMin}–${source.attackMax}`, valueWidth, 0, statWidth - valueWidth - chamfer * 0.4, statHeight, inkColor);
+        const symbolText = d.mode !== 'color' ? '#ffffff' : '#080909';
+        const movementWidth = statHeight * 3.1, tip = statHeight / 2;
+        const chevronGap = statHeight * .12, chevronThickness = statHeight * .18;
+        const arrowEnd = movementWidth - chevronGap - chevronThickness;
+        const movementX = shipCenterX - movementWidth / 2;
+        parts.push(`<g data-vessel-stats="true">`);
+        parts.push(`<g data-vessel-movement="true" data-stat-height="${statHeight}" transform="translate(${movementX} ${rowsTop})">`);
+        parts.push(movementSymbol({x:0,y:0,bodyWidth:arrowEnd-tip,height:statHeight,gap:chevronGap,thickness:chevronThickness,radius:detailRadius,fill:inkColor,ink:symbolText,speed:`${source.movementMin}–${source.movementMax}`,size:rangeSize,labelWidth:arrowEnd-tip-8,weight:p.titleWeight,measure}));
         parts.push('</g>');
-        const keywordsTop = statY + statHeight + 12;
-        body(bodyX, keywordsTop, rowWidth, Math.max(1, bottom - keywordsTop));
+        const mobilityHash = titleFingerprint(c.title);
+        const barcodeX = splitX + imageInset;
+        const barcodeWidth = w - m - imageInset - barcodeX;
+        const barcodeY = h - m;
+        const hashText = '#' + mobilityHash.slice(0, 6) + '-' + mobilityHash.slice(6, 11) + '-' + mobilityHash.slice(11);
+        const hashSize = Math.min(17, 17 * barcodeWidth / Math.max(1, measure(hashText, 17, true, 700)));
+        const hashInk = ink(hashText, hashSize, 700);
+        parts.push(`<g data-mobility-barcode="${mobilityHash}"><text data-mobility-hash="true" x="${barcodeX + barcodeWidth / 2}" y="${barcodeY - 3 - hashInk.descent}" text-anchor="middle" fill="${pal.dark}" font-family="StudioHeading" font-weight="700" font-size="${hashSize}">${hashText}</text>`);
+        // Match the left edge barcode's 44 units / 22 modules, without scaling bars.
+        const hashUnit = 2;
+        const hashModules = Math.floor(barcodeWidth / hashUnit);
+        const hashPayload = [...mobilityHash].map(char => parseInt(char, 16).toString(2).padStart(4, '0')).join('');
+        const hashBits = '101' + hashPayload.repeat(Math.ceil(hashModules / hashPayload.length)).slice(0, hashModules - 6) + '101';
+        barcodeBars(hashBits, barcodeX + (barcodeWidth - hashBits.length * hashUnit) / 2, barcodeY, hashUnit, m + b);
+        parts.push('</g>');
+        const actions = [
+          ...(source.attackEnabled ? [{ charged: false, value: source.attackValue, min: source.attackMin, max: source.attackMax, keywords: source.keywords }] : []),
+          ...(source.chargeEnabled ? [{ charged: true, value: source.chargeValue, min: source.chargeMin, max: source.chargeMax, keywords: source.chargeKeywords }] : []),
+        ];
+        const actionSpacing = Math.max(rowGap, (contentBottom - contentTop - actions.length * statHeight) / (actions.length + 1));
+        const stackHeight = actions.length * statHeight + Math.max(0, actions.length - 1) * actionSpacing;
+        const stackTop = (contentTop + contentBottom - stackHeight) / 2;
+        const cut = Math.min(d.console.diagonalCut * symbolScale, statHeight / 2);
+        const gap = (.35 + CARD_UNIT_MM) * symbolScale;
+        const keywordSize = p.bodySize * .8;
+        const bandX = (m + bodyX) / 2;
+        const bandRight = splitX - imageInset;
+        const rangeWidth = Math.max(0, ...actions.map(action => {
+          const rangeLabel = `${action.min}–${action.max}`;
+          return Math.max((statTextWidth(rangeLabel, d.console.featureSize, p.titleWeight, measure) + 1.4 + d.console.iconSize * .25) * 1.3 * symbolScale, statTextWidth(rangeLabel, rangeSize, p.titleWeight, measure) + 1.4 * symbolScale + cut);
+        }));
+        const attackWidth = statHeight + gap + rangeWidth;
+        const keywordsWidth = Math.max(1, bandRight - bandX - 24 - attackWidth - 20);
+        const actionRows = actions.map(action => {
+          const keywordLines = wrapBody(action.keywords, keywordsWidth, keywordSize, p.weight, measure);
+          const actualKeywordsWidth = Math.max(0, ...keywordLines.map(line => line.runs.reduce((sum, run) => sum + measure(run.text, keywordSize, false, run.weight), 0)));
+          return { ...action, keywordLines, width: attackWidth + (actualKeywordsWidth ? 20 + actualKeywordsWidth : 0) };
+        });
+        const groupWidth = Math.max(0, ...actionRows.map(action => action.width));
+        const statX = actions.some(action => action.charged) ? (bandX + bandRight - groupWidth) / 2 : (m + splitX - groupWidth) / 2;
+        actionRows.forEach((action, index) => {
+        const attackY = stackTop + index * (statHeight + actionSpacing);
+        const rangeLabel = `${action.min}–${action.max}`;
+        const keywordLines = action.keywordLines;
+        const actionFill = action.charged ? symbolText : inkColor;
+        const actionText = action.charged ? inkColor : symbolText;
+        if (action.charged) {
+          const bandPadding = Math.min(6, actionSpacing / 3);
+          parts.push(rect(bandX, attackY - bandPadding, bandRight - bandX, statHeight + bandPadding * 2, inkColor, `data-charge-band="true" rx="${detailRadius}"`));
+          const chargeLabelSize = Math.min(14, statHeight / Math.max(1, measure('CHARGE', 14, true, 700)) * 14);
+          const chargeInk = ink('CHARGE', chargeLabelSize, 700);
+          const labelX = bandX - 3 - (chargeInk.ascent + chargeInk.descent) / 2;
+          parts.push(`<text data-charge-label="true" transform="translate(${labelX} ${attackY + statHeight / 2}) rotate(90)" x="0" y="${(chargeInk.ascent-chargeInk.descent)/2}" text-anchor="middle" fill="${d.mode !== 'color' ? '#000000' : pal.text}" font-family="StudioHeading" font-weight="700" font-size="${chargeLabelSize}">CHARGE</text>`);
+        }
+        parts.push(`<g data-vessel-action="${action.charged ? 'charged' : 'normal'}">`);
+        parts.push(`<g data-vessel-attack="true" data-stat-height="${statHeight}" transform="translate(${statX} ${attackY})"><g data-damage-range-symbol="joined">`);
+        parts.push(shootingSymbol({x:0,y:0,height:statHeight,rangeWidth,gap,cut,radius:d.console.cornerRadius*symbolScale,fill:actionFill,ink:actionText,damage:String(action.value),range:rangeLabel,damageSize,rangeSize,rangeOffset:3.5*CARD_UNIT_MM*symbolScale,weight:p.titleWeight,measure}),'</g></g>');
+        const keywordsX = statX + attackWidth + 20;
+        const keywordAdvance = keywordSize * p.leading;
+        const lineInk = (line: typeof keywordLines[number]) => {
+          const metrics = line.runs.map(run => measure.bodyInk?.(run.text, keywordSize, run.weight) ?? { ascent: keywordSize * .75, descent: keywordSize * .2 });
+          return { ascent: Math.max(0, ...metrics.map(metric => metric.ascent)), descent: Math.max(0, ...metrics.map(metric => metric.descent)) };
+        };
+        const firstInk = keywordLines.length ? lineInk(keywordLines[0]) : { ascent: 0, descent: 0 };
+        const lastInk = keywordLines.length ? lineInk(keywordLines[keywordLines.length - 1]) : firstInk;
+        const keywordHeight = Math.max(0, keywordLines.length - 1) * keywordAdvance + firstInk.ascent + lastInk.descent;
+        let keywordY = attackY + (statHeight - keywordHeight) / 2 + firstInk.ascent + 2;
+        parts.push('<g data-vessel-keywords="beside-attack">');
+        for (const line of keywordLines) {
+          parts.push(`<text x="${keywordsX}" y="${keywordY}" fill="${action.charged ? symbolText : d.mode !== 'color' ? '#000000' : pal.text}" font-family="StudioBody" font-size="${keywordSize}">${line.runs.map(run => `<tspan font-weight="${run.weight}">${escapeXML(run.text)}</tspan>`).join('')}</text>`);
+          keywordY += keywordAdvance;
+        }
+        if (keywordY - keywordAdvance > bottom) warnings.push('Vessel keywords exceed the bottom panel. Reduce text size or shorten keywords.');
+        parts.push('</g>');
+        parts.push('</g>');
+        });
+        parts.push('</g>');
       } else if (d.layout !== 'overdrive') body(bodyX, top + imageHeight + 22, Math.max(1, ((p.barcode || isOfficer) ? rightX - 16 : w - start) - bodyX), bottom - top - imageHeight - 22);
       if (d.layout !== 'vessel') {
       const mini = p.decorationTextSize;
@@ -458,11 +551,11 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     if (boxesTop > codeY) for (let i = 0; i < 2; i++) {
       const boxX = m + boxInset, boxY = boxesTop + i * (boxHeight + boxGap);
       parts.push(rect(boxX, boxY, boxWidth, boxHeight, pal.background, `data-decoration-box="${i}" rx="${detailRadius}" stroke="${pal.light}" stroke-width="${DECORATION_BADGE.stroke}"`));
-      parts.push(`<text transform="translate(${boxX + boxWidth / 2} ${boxY + boxHeight / 2}) rotate(90)" text-anchor="middle" dominant-baseline="central" fill="${pal.light}" font-family="StudioHeading" font-weight="700" font-size="${DECORATION_BADGE.fontSize}">${i === 0 ? '03' : '42'}</text>`);
+      parts.push(`<text data-decoration-number="${i}" transform="translate(${boxX + boxWidth / 2} ${boxY + boxHeight / 2}) rotate(90)" text-anchor="middle" dominant-baseline="central" fill="${pal.light}" font-family="StudioHeading" font-weight="700" font-size="${DECORATION_BADGE.fontSize}">${String(parseInt(titleFingerprint(c.title).slice(i * 8, i * 8 + 8), 16) % 100).padStart(2, '0')}</text>`);
     }
     parts.push('</g>');
     const showBottomBarcode = p.bottomBarcode && (d.layout === 'character' || d.layout === 'vessel');
-    const footerOnRail = d.layout === 'objective' || d.layout === 'overdrive';
+    const footerOnRail = d.layout === 'objective' || d.layout === 'squadron' || d.layout === 'overdrive';
     const footerX = footerOnRail ? m + p.cross + p.crossGap + 24 : showBottomBarcode ? edgeBarX + edgeBarWidth + edgeBarGap : start;
     const footerWidth = inner * 0.66 - (footerX - start);
     const footerSize = Math.min(12, 12 * footerWidth / Math.max(1, measure(c.footer, 12, true, 700)));
@@ -495,7 +588,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       parts.push(`<image href="${d.symbolImage}" x="${symbolX + logoPad}" y="${symbolY + logoPad}" width="${Math.max(1, uprightWidth - 2 * logoPad)}" height="${Math.max(1, bandTop - symbolY - 2 * logoPad)}" preserveAspectRatio="xMidYMid meet"/>`);
     }
     // Composite labels last: each clears only its own short section of rail.
-    const hasDivider = d.layout !== 'objective';
+    const hasDivider = d.layout !== 'objective' && d.layout !== 'squadron';
     const actionStart = hasDivider ? decorationBottom : frameTop;
     const actionSpan = h - m - actionStart;
     inlineLabel(c.inlineLeft, m, actionStart + actionSpan * 0.42, true, actionSpan * 0.6, 'left');
@@ -505,5 +598,5 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     inlineLabel(c.inlineRight, w - m, frameTop + imageSpan * 0.2, true, Math.max(1, imageSpan * 0.3 - p.cross - p.crossGap), 'right');
   }
   const width = dim.width + (bleed ? 10 : 0), height = dim.height + (bleed ? 10 : 0);
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="${-b} ${-b} ${w + 2 * b} ${h + 2 * b}" role="img" aria-label="${escapeXML(d.layout + ' layout preview')}"><defs><style>${assets.css}</style><clipPath id="${prefix}-outline"><rect x="${-b}" y="${-b}" width="${w + 2 * b}" height="${h + 2 * b}" rx="${bleed ? 0 : radius}"/></clipPath></defs><g clip-path="url(#${prefix}-outline)">${parts.join('')}</g></svg>`, warnings, imageFrame, ...dim, width, height };
+  return { svg: `<svg shape-rendering="geometricPrecision" xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="${-b} ${-b} ${w + 2 * b} ${h + 2 * b}" role="img" aria-label="${escapeXML(d.layout + ' layout preview')}"><defs><style>${assets.css}</style><clipPath id="${prefix}-outline"><rect x="${-b}" y="${-b}" width="${w + 2 * b}" height="${h + 2 * b}" rx="${bleed ? 0 : radius}"/></clipPath></defs><g clip-path="url(#${prefix}-outline)">${parts.join('')}</g></svg>`, warnings, imageFrame, ...dim, width, height };
 }

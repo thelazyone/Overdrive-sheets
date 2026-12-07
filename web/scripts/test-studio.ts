@@ -1,3 +1,4 @@
+import { compactRange, statTextWidth, statText, movementPanels } from '../src/studio/stat-symbols';
 import referenceDesign from './fixtures/studio-reference.json';
 import preset from '../src/studio/preset';
 import assert from 'node:assert/strict';
@@ -171,7 +172,7 @@ assert.ok(rightSVG.includes(`data-title-hash="${fingerprint}"`));
 assert.ok(rightSVG.includes(`data-title-barcode="${fingerprint}"`));
 assert.ok(rightSVG.includes('data-rpa-logo="true"'));
 assert.ok(rightSVG.includes('cx="41" cy="61" r="37"') && rightSVG.includes('cx="545" cy="560" r="37"'), 'RPA satellites match reference positions');
-assert.ok(rightSVG.includes('>03</text>') && rightSVG.includes('>42</text>'));
+assert.ok(rightSVG.includes('data-decoration-number="0"') && rightSVG.includes('data-decoration-number="1"'));
 assert.ok(+decorationBox[4] > +decorationBox[3], 'Left badges are taller than they are wide');
 rightDesign.parameters.symbolUprightExtra = 20;
 const thickL = renderCard(rightDesign, assets, measure).svg;
@@ -471,7 +472,12 @@ assert.ok(darkLineSVG.includes('feFuncA type="identity"'));
 assert.ok(darkLineSVG.includes('filter="url(#card-linework-invert)"'));
 lineVessel.mode = 'print';
 assert.ok(!renderCard(lineVessel, assets, measure).svg.includes('linework-invert'));
-assert.ok(!renderCard(lineVessel, assets, measure).svg.includes('data-image-frame'));
+assert.ok(renderCard(lineVessel, assets, measure).svg.includes('data-image-frame'));
+assert.ok(renderCard(lineVessel, assets, measure).svg.includes('data-vessel-linework="true"'));
+for (const layout of ['character', 'objective', 'overdrive', 'squadron'] as const) {
+  const other = structuredClone(lineVessel); other.layout = layout; other.content[layout].artwork = lineVessel.content.vessel.artwork;
+  assert.ok(!renderCard(other, assets, measure).svg.includes('data-image-frame'));
+}
 lineVessel.mode = 'color';
 lineVessel.content.vessel.artwork = 'data:image/jpeg;base64,AAAA';
 assert.ok(renderCard(lineVessel, assets, measure).svg.includes('xMidYMid slice'));
@@ -491,14 +497,14 @@ assert.equal(presetDesign().parameters.decorationTextWeight, 700);
 
 const vesselStats = presetDesign(); vesselStats.layout = 'vessel';
 const vesselStatsSVG = renderCard(vesselStats, assets, measure).svg;
-assert.ok(vesselStatsSVG.includes('2 – 5'));
+assert.ok(vesselStatsSVG.includes('data-stat-label="2–5"'));
 assert.ok(vesselStatsSVG.includes('data-vessel-movement="true"'));
 assert.ok(vesselStatsSVG.includes('data-vessel-attack="true"'));
 assert.ok(vesselStatsSVG.includes('0–2'));
 assert.ok(vesselStatsSVG.includes('Anti-Light'));
 assert.ok(!vesselStatsSVG.includes('Write the vessel rules here.'));
 vesselStats.content.vessel.movementMax = 7;
-assert.ok(renderCard(vesselStats, assets, measure).svg.includes('2 – 7'));
+assert.ok(renderCard(vesselStats, assets, measure).svg.includes('data-stat-label="2–7"'));
 assert.equal(designSchema.parse(JSON.parse(JSON.stringify(vesselStats))).content.vessel.movementMax, 7);
 
 // Officers stay in the character layout, with CMD replacing the RPA logo and barcode.
@@ -543,4 +549,61 @@ for (const layout of ['character','objective','overdrive','vessel'] as const) {
   if (layout === 'objective') assert.ok(rendered.match(/data-text-bevel="true" d="([^"]+)"/)![1].includes(`A${expectedRadius} ${expectedRadius}`));
   card.console.cornerRadius = 0;
   assert.ok(!renderCard(card, assets, measure).svg.match(/data-rounded-image-frame="true" d="([^"]+)"/)![1].includes('A'));
+}
+
+// Vessel stats occupy two bottom rows, with shared console attack panels.
+const vesselBottom = renderCard({ ...newDesign(), layout: 'vessel' }, assets, measure).svg;
+const vesselMovement = vesselBottom.match(/data-vessel-movement="true" data-stat-height="([^"]+)" transform="translate\(([^ ]+) ([^)]+)\)"/)!;
+const vesselAttack = vesselBottom.match(/data-vessel-attack="true" data-stat-height="([^"]+)" transform="translate\(([^ ]+) ([^)]+)\)"/)!;
+assert.equal(vesselMovement[1], vesselAttack[1]);
+assert.ok(+vesselMovement[2] > +vesselAttack[2], 'Movement is in the right column');
+assert.equal(vesselAttack[3], vesselMovement[3], 'Single action and movement are vertically centered');
+assert.ok(vesselBottom.includes('data-vessel-column-divider="true"'));
+assert.ok(vesselBottom.includes('data-speed-chevron="true"'));
+assert.ok(vesselBottom.includes('data-range-box="tapered-right"'));
+assert.ok(vesselBottom.includes('data-vessel-keywords="beside-attack"'));
+assert.ok(vesselBottom.includes('data-vessel-shield="title"'));
+assert.ok(!vesselBottom.includes('data-edge-barcode="shield"'));
+
+const fixedStatMeasure = (value: string, size: number) => value.length * size;
+assert.equal(compactRange('2 — 5'), '2–5');
+assert.equal(compactRange('0 - 12'), '0–12');
+assert.equal(statTextWidth('2 – 5', 10, 700, fixedStatMeasure), 25);
+const compactStat = statText('2 – 5', 50, 20, 10, 100, 30, '#000000', 700, fixedStatMeasure);
+assert.ok(compactStat.includes('data-stat-label="2–5"'));
+assert.ok(compactStat.includes('data-range-dash="half-width" textLength="5" lengthAdjust="spacingAndGlyphs"'));
+assert.ok(movementPanels(0,0,30,20,2,3,2,'#ffffff').includes('A2 2'));
+assert.ok(vesselBottom.includes('data-range-dash="half-width"'));
+
+// Independent vessel actions survive parsing and render only when enabled.
+for (const attackEnabled of [false, true]) for (const chargeEnabled of [false, true]) {
+  const design = newDesign(); design.layout = 'vessel';
+  Object.assign(design.content.vessel, { attackEnabled, chargeEnabled, chargeValue: 5, chargeMin: 2, chargeMax: 5, chargeKeywords: 'Anti-Capital, Front' });
+  const restored = designSchema.parse(JSON.parse(JSON.stringify(design)));
+  const svg = renderCard(restored, assets, measure).svg;
+  assert.equal((svg.match(/data-vessel-action="normal"/g) || []).length, Number(attackEnabled));
+  assert.equal((svg.match(/data-vessel-action="charged"/g) || []).length, Number(chargeEnabled));
+  assert.equal(svg.includes('data-charge-band="true"'), chargeEnabled);
+  assert.ok(svg.includes('data-vessel-movement="true"'));
+  if (chargeEnabled) assert.ok(svg.includes('Anti-Capital, Front'));
+}
+
+const barcodeVessel = newDesign(); barcodeVessel.layout = 'vessel';
+const firstBarcode = renderCard(barcodeVessel, assets, measure).svg;
+assert.ok(firstBarcode.includes('data-mobility-barcode="'));
+assert.ok(!firstBarcode.match(/<text data-mobility-hash="true"[^>]*>/)![0].includes('textLength'));
+barcodeVessel.content.vessel.title = 'Different vessel';
+const nextBarcode = renderCard(barcodeVessel, assets, measure).svg;
+assert.notEqual(firstBarcode.match(/data-mobility-barcode="([^"]+)"/)![1], nextBarcode.match(/data-mobility-barcode="([^"]+)"/)![1]);
+
+for (const layout of ['character', 'objective', 'overdrive', 'vessel', 'squadron'] as const) {
+  const design = newDesign(); design.layout = layout;
+  const values = (title: string) => {
+    design.content[layout].title = title;
+    return [...renderCard(design, assets, measure).svg.matchAll(/data-decoration-number="[01]"[^>]*>(\d{2})<\/text>/g)].map(match => match[1]);
+  };
+  const first = values('Alpha');
+  assert.equal(first.length, 2);
+  assert.deepEqual(values('Alpha'), first);
+  assert.notDeepEqual(values('Beta'), first);
 }

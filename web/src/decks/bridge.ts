@@ -1,4 +1,4 @@
-export type WorkspacePreferences = { tab: 'style' | 'decks'; type: 'character' | 'objective' | 'overdrive' | 'vessel'; previewMode: 'card' | 'sheet'; consoleStyle: boolean };
+export type WorkspacePreferences = { tab: 'style' | 'decks'; type: 'character' | 'objective' | 'overdrive' | 'vessel' | 'squadron'; previewMode: 'card' | 'sheet'; consoleStyle: boolean };
 export interface DesktopBridge {
   workspace(): Promise<WorkspacePreferences>;
   saveWorkspace(value: WorkspacePreferences): Promise<void>;

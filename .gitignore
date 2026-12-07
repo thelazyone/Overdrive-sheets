@@ -181,3 +181,9 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+# Local card previews and user artwork snapshots
+/web/tmp/
+
+# Historical book source inspection intermediates (active project: ../overdrive-book)
+/tmp/pdfs/book-source/

@@ -68,7 +68,7 @@ export type SpeedSlot = z.infer<typeof SpeedSlotSchema>;
 const SystemBaseSchema = z.object({
   name: z.string(),
   rules: z.string().optional(),
-  shieldTrack: z.array(z.enum(["off", "recharge"])).min(1).max(3).optional(),
+  shieldTrack: z.array(z.enum(["off", "recharge", "external"])).min(1).max(3).optional(),
   areas: z.array(AreaSchema).default([]),
   // Top-left chevron flags
   weapon: z.boolean().default(false),

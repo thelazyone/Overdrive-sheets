@@ -615,16 +615,6 @@
           "Shield Generator",
           "Torpedo System"
         ]
-      },
-      {
-        "name": "Hull",
-        "locations": [
-          "Left Hull",
-          "Right Hull"
-        ],
-        "options": [
-          "Hull"
-        ]
       }
     ],
     "hull:schooner": [

@@ -29,6 +29,7 @@ export function charterTemplates(): { id: string; name: string; data: Ship }[] {
       }
     }
     if (profile) {
+      for (const side of ["left", "right"] as const) sections[side].push({kind: "system", system: SystemSchema.parse(profile.fixedHull)});
       for (const refs of Object.values(sections)) for (const ref of refs) {
         if (ref.kind !== "slot") continue;
         const selected = (profile.selectedOptions as Record<string,string>)[ref.label];

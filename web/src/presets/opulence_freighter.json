@@ -156,6 +156,7 @@
           {
             "kind": "generic",
             "name": "Aux Reactor",
+            "electronics": true,
             "rules": "+1 production",
             "weapon": false,
             "areas": []
@@ -612,6 +613,7 @@
           {
             "kind": "generic",
             "name": "Aux Reactor",
+            "electronics": true,
             "rules": "+1 production",
             "weapon": false,
             "areas": []

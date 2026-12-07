@@ -76,7 +76,7 @@
       "weapon": true,
       "electronics": false,
       "hull": true,
-      "life_support": false,
+      "life_support": true,
       "areas": [
         {
           "name": "Shoot",
@@ -112,7 +112,9 @@
             "energy": 2
           }
         }
-      ]
+      ],
+      "electronics": true,
+      "life_support": true
     },
     "Hull": {
       "kind": "generic",
@@ -124,14 +126,20 @@
     "Shield Generator": {
       "kind": "generic",
       "name": "Shield Generator",
-      "rules": "+2 shields",
+      "rules": "",
       "electronics": true,
       "shieldTrack": [
-        "off",
-        "recharge",
-        "recharge"
+        "external",
+        "external"
       ],
       "areas": []
     }
+  },
+  "fixedHull": {
+    "kind": "generic",
+    "name": "Hull",
+    "rules": "",
+    "hull": true,
+    "areas": []
   }
 }
