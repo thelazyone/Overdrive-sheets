@@ -103,6 +103,13 @@ export const ShieldsSchema = FeatureSchema.extend({ front: ShieldTrackSchema, re
 export const SystemSchema = z.discriminatedUnion("kind", [GenericSystemSchema, EngineSystemSchema]);
 export type System = z.infer<typeof SystemSchema>;
 
+/** Correct the old saved generator display as well as fresh template copies. */
+export function normalizeShieldGenerator(system: System): System {
+  if (system.kind !== 'generic' || system.name.trim().toLowerCase() !== 'shield generator') return system;
+  return {...system, rules: '', shieldTrack: ['external', 'external']};
+}
+
+
 // ---------------------------------------------------------------------------
 // Slot / inline-system reference
 // ---------------------------------------------------------------------------
@@ -184,7 +191,7 @@ export function cloneSystem(system: System): System {
 
 function normalizeShipRefs(ship: Ship): Ship {
   const norm = (r: SystemRef): SystemRef =>
-    r.kind === "slot" ? normalizeSlot(r) : r;
+    r.kind === "slot" ? normalizeSlot({...r, options:r.options.map(normalizeShieldGenerator)}) : {...r, system:normalizeShieldGenerator(r.system)};
   return {
     ...ship,
     sections: {

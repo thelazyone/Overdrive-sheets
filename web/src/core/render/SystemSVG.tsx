@@ -1,3 +1,4 @@
+import { normalizeShieldGenerator } from '../schema';
 import { SystemShieldTrackSVG, systemShieldTrackHeight } from "./SystemShieldTrackSVG";
 /**
  * Ported from `python/src/system.py::create_system`.
@@ -541,6 +542,7 @@ export function layoutSystem(
   targetHeight?: number,
   corner: TileCorner = "none",
 ): SystemLayout {
+  system = normalizeShieldGenerator(system);
   const effectiveWidth = TILE_WIDTH;
 
   let y = VERTICAL_MARGIN;

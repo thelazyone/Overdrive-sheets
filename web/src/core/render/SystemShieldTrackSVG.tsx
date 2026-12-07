@@ -16,7 +16,7 @@ export function SystemShieldTrackSVG(props: {steps: ("off" | "recharge" | "exter
       return <g data-shield-step={step}>
         <polygon points={points} fill={step === "external" ? "black" : "white"} stroke="black" stroke-width={3} />
         <g transform={`translate(${cx} ${cy})`}>
-          {step==='external' ? <circle r={5} fill="white" /> : step==='off' ? <path d="M -14 -14 L 14 14 M -14 14 L 14 -14" stroke="#bc2424" stroke-width={9} />
+          {step==='off' ? <path d="M -14 -14 L 14 14 M -14 14 L 14 -14" stroke="#bc2424" stroke-width={9} />
             : <path d="M 4 -23 L -16 5 H -2 L -6 24 L 17 -5 H 3 Z" fill="#f5c400" stroke="#715b00" stroke-width={2} />}
         </g>
       </g>;

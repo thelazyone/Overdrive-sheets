@@ -283,3 +283,20 @@ assert.equal(namespaceSvg('<mask id="rail"/><g mask="url(#rail)"/>','print'), '<
 d.console.ship='hierarchy_gunship'; d.mode='color';
 const hierarchy=renderConsole(d,assets,measure,'hierarchy',false,false,{ship:consoleShips.find(s=>s.id==='hierarchy_gunship')!.ship,fitting:'custom'});
 assert.equal((hierarchy.svg.match(/data-shield-step="external"/g)||[]).length,2);
+
+// Existing open/saved ships used the old text and three-cell track.
+const {SystemSchema,parseShipDocument} = await import('../src/core/schema');
+const oldGenerator=SystemSchema.parse({kind:'generic',name:'Shield Generator',rules:'+2 shields',shieldTrack:['off','recharge','recharge'],electronics:true});
+const oldSnapshot=JSON.stringify(oldGenerator);
+for (const mode of ['color','low-color','print'] as const) {
+  const corrected=renderConsole({...newDesign(),mode},assets,measure,'old-generator',false,true,{tiles:[{system:oldGenerator,column:'right',x:0,y:0}]});
+  assert.equal((corrected.svg.match(/data-shield-step="external"/g)||[]).length,2);
+  assert.equal((corrected.svg.match(/data-shield-energy="true"/g)||[]).length,2);
+  assert.doesNotMatch(corrected.svg,/\+2 shields|data-shield-step="off"|>×<|data-shield-step="recharge"/);
+}
+assert.equal(JSON.stringify(oldGenerator),oldSnapshot,'Rendering must not mutate saved objects');
+const legacyShip=structuredClone(consoleShips.find(s=>s.id==='hierarchy_gunship')!.ship);
+legacyShip.sections.right=[{kind:'system',system:oldGenerator}];
+const migrated=parseShipDocument(legacyShip).sections.right[0];
+assert.ok(migrated.kind==='system');
+if(migrated.kind==='system') { assert.equal(migrated.system.rules,''); assert.deepEqual(migrated.system.shieldTrack,['external','external']); }

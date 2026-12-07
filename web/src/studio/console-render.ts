@@ -1,3 +1,4 @@
+import { normalizeShieldGenerator } from '../core/schema';
 import { compactRange, statTextWidth } from './stat-symbols';
 import {shootingSymbol,movementSymbol,firingArc} from './action-symbols';
 import { damageArtwork } from './damage-artwork';
@@ -60,6 +61,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     return symbol + '</g>';
   }
   function tile(system: System, column: 'left' | 'core' | 'right', x: number, y: number, id: string, height?: number) {
+    system = normalizeShieldGenerator(system);
     const tw = geometry.widths[column], th = height ?? (system.kind === 'engine' ? systemSize.engineHeight : systemSize.height);
     const inset = p.railInset, right = tw-inset, top = 3.5;
     const panelMargin = 1.2;
