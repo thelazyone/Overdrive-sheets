@@ -1,3 +1,4 @@
+import { medBaySlot } from './medbay-symbol';
 import {traitBounds} from './trait-bounds';
 import { frameCross } from './frame-cross';
 import { statTextWidth } from './stat-symbols';
@@ -163,6 +164,12 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       if (line.runs.every(run => run.weight === p.weight)) parts.push(label(line.runs.map(run => run.text).join(''), lineX, baseline, size, fill, width));
       else parts.push(`<text x="${lineX}" y="${baseline}" fill="${fill}" font-family="StudioBody" font-size="${size}">${line.runs.map(run => `<tspan font-weight="${run.weight}">${escapeXML(run.text)}</tspan>`).join('')}</text>`);
       baseline += lineAdvance;
+    }
+    if (d.layout === 'character' && c.medBay) {
+      const unit=w/dim.width, slotSize=8.75*unit;
+      const slotY=top+textHeight+8;
+      if (slotY+slotSize > y+height) warnings.push('Med Bay slot exceeds its rules panel. Reduce text or image area.');
+      parts.push(medBaySlot(x+(width-slotSize)/2,slotY,unit,detailRadius,'#080909','#ffffff'));
     }
     if (hidden) warnings.push(`Body text exceeds its panel by ${hidden} line(s). Reduce font size, shorten text, or adjust panel split.`);
   }

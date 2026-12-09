@@ -4,7 +4,7 @@ import { contentSchema, designSchema, newDesign, type Design } from '../studio/m
 export const deckTypes = ['character', 'objective', 'overdrive', 'vessel', 'squadron'] as const;
 export type DeckType = typeof deckTypes[number];
 export const deckNames: Record<DeckType, string> = { character: 'Character', objective: 'Object', overdrive: 'Overdrive', vessel: 'Vessel', squadron: 'Squadron' };
-export const cardContentSchema = contentSchema.pick({ tags: true, officer: true, command: true, title: true, subtitle: true, heading: true, body: true, code: true, points: true, traits: true, movementMin: true, movementMax: true, attackEnabled: true, chargeEnabled: true, chargeValue: true, chargeMin: true, chargeMax: true, chargeKeywords: true, attackValue: true, attackMin: true, attackMax: true, keywords: true, imageZoom: true, imageHorizontal: true, imagePosition: true, imageRotation: true, imageOffsetX: true, imageOffsetY: true, imageFit: true });
+export const cardContentSchema = contentSchema.pick({ medBay: true, tags: true, officer: true, command: true, title: true, subtitle: true, heading: true, body: true, code: true, points: true, traits: true, movementMin: true, movementMax: true, attackEnabled: true, chargeEnabled: true, chargeValue: true, chargeMin: true, chargeMax: true, chargeKeywords: true, attackValue: true, attackMin: true, attackMax: true, keywords: true, imageZoom: true, imageHorizontal: true, imagePosition: true, imageRotation: true, imageOffsetX: true, imageOffsetY: true, imageFit: true });
 export const artworkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('none') }),
   z.object({ kind: z.literal('bundled'), name: z.enum(deckTypes) }),
@@ -15,6 +15,7 @@ const deckSchema = z.object({ style: designSchema, cards: z.array(cardSchema).ma
 export const documentSchema = z.object({
   kind: z.literal('overdrive-decks'), version: z.literal(1), name: z.string().max(200),
   cropSheet: z.boolean().default(true),
+  cropPagePercent: z.number().min(1).max(100).default(95),
   paper: z.enum(['a4', 'letter']), bleed: z.union([z.literal(3), z.literal(5)]), mode: z.enum(['color', 'low-color', 'print']).default('color'),
   consoleStyle: designSchema.default(() => ({ ...newDesign(), layout: 'console' as const })),
   decks: z.object({ character: deckSchema, objective: deckSchema, overdrive: deckSchema, vessel: deckSchema, squadron: deckSchema.default(() => createSquadronDeck()) }),
@@ -60,9 +61,52 @@ export function createSquadronDeck() {
   });
   return { style, cards };
 }
+export function createCharacterDeck(style = cleanStyle(newDesign())) {
+  style = cleanStyle(style); style.layout = 'character';
+  const entries = [
+    ['Comms Officer','Passive','+1 Control'],
+    ['Artillery Expert','Single use','+2 to hit for one system'],
+    ['Quartermaster','Pre battle','Add 1 Crew'],
+    ['Machinist','Passive','Engine always counts as if there was 1 Crew'],
+    ['Medic','Passive',''],
+    ['Mechanic','Single use','Repair up to two systems'],
+    ['Reactor Specialist','Passive','If there is Crew on the Reactor: +1 Energy'],
+  ];
+  const cards = entries.map(([title,heading,body], index) => {
+    const card = createCard('character',style);
+    Object.assign(card.content,{title,heading,body,subtitle:'Crew',code:`CHR_${String(index<4 ? index+1 : index+2).padStart(2,'0')}`,traits:[],officer:false,medBay:title==='Medic'});
+    card.artwork={kind:'none'};
+    return card;
+  });
+  const attache=createCard('character',style);
+  attache.content=cardContentSchema.parse(newDesign().content.character);
+  attache.artwork={kind:'none'};
+  cards.unshift(attache);
+  return {style,cards};
+}
+export function applyCrewReference(deck: DeckDocument['decks']['character']) {
+  const key = (title: string) => title.trim().toUpperCase();
+  deck.cards = deck.cards.filter(card => !['GUNNER', 'CHARISMATIC OFFICER'].includes(key(card.content.title)));
+  const references = createCharacterDeck(deck.style).cards.slice(1);
+  const codes = new Set(deck.cards.map(card => card.content.code));
+  for (const reference of references) {
+    const existing = deck.cards.find(card => key(card.content.title) === key(reference.content.title));
+    if (existing) {
+      const { heading, body, subtitle, medBay } = reference.content;
+      Object.assign(existing.content, { heading, body, subtitle, medBay });
+    } else {
+      let index = 1;
+      while (codes.has(`CHR_${String(index).padStart(2, '0')}`)) index++;
+      reference.content.code = `CHR_${String(index).padStart(2, '0')}`;
+      codes.add(reference.content.code);
+      deck.cards.push(reference);
+    }
+  }
+}
 export function createDocument(): DeckDocument {
   const decks = Object.fromEntries(deckTypes.map(type => {
     if (type === 'squadron') return [type, createSquadronDeck()];
+    if (type === 'character') return [type, createCharacterDeck()];
     const style = cleanStyle(newDesign()); style.layout = type;
     style.orientation = type === 'overdrive' ? 'portrait' : 'landscape';
     return [type, { style, cards: [createCard(type, style)] }];

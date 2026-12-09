@@ -18,8 +18,8 @@ export function renderSheets(doc: DeckDocument, type: DeckType, assets: Assets, 
   if (!g.capacity) return { pages: [] as string[], geometry: g, warnings: ['This card format does not fit on the selected paper.'] };
   // Change only the exported page boundary. All card sizes, positions, gutters
   // and pagination remain those of the original full sheet.
-  const cropX = doc.cropSheet ? g.left + doc.bleed : 0;
-  const cropY = doc.cropSheet ? g.top + doc.bleed : 0;
+  const cropX = doc.cropSheet ? g.width*(1-doc.cropPagePercent/100)/2 : 0;
+  const cropY = doc.cropSheet ? g.height*(1-doc.cropPagePercent/100)/2 : 0;
   const output = { ...g, width: g.width - 2 * cropX, height: g.height - 2 * cropY };
   const copies = deck.cards.flatMap(card => Array.from({ length: card.copies }, () => card));
   const pages: string[] = [], warnings = new Set<string>();
@@ -29,6 +29,9 @@ export function renderSheets(doc: DeckDocument, type: DeckType, assets: Assets, 
     copies.slice(offset, offset + g.capacity).forEach((card, index) => {
       const column = index % g.columns, row = Math.floor(index / g.columns);
       const x = g.left + column * g.slotWidth, y = g.top + row * g.slotHeight;
+      if (x+doc.bleed < cropX-.001 || y+doc.bleed < cropY-.001 || x+doc.bleed+g.trimWidth > g.width-cropX+.001 || y+doc.bleed+g.trimHeight > g.height-cropY+.001) {
+        warnings.add('Page crop cuts into a card. Increase PDF page size (%) or reduce bleed before exporting.');
+      }
       const design = cardDesign(type, deck.style, card, showsArtwork(type, doc.mode) ? resolveArtwork(card) : '');
       design.mode = doc.mode;
       const result = renderCard(design, exportAssets, measure, `sheet-${type}-${offset + index}`, true);
@@ -40,10 +43,23 @@ export function renderSheets(doc: DeckDocument, type: DeckType, assets: Assets, 
       xs.add(x + doc.bleed); xs.add(x + doc.bleed + g.trimWidth);
       ys.add(y + doc.bleed); ys.add(y + doc.bleed + g.trimHeight);
     });
-    // Marks exist only in the sheet's outside margins, never in a card or its bleed.
-    const markX = Math.min(3, g.left - 0.4), markY = Math.min(3, g.top - 0.4);
-    for (const x of xs) parts.push(`<path d="M${x} 0.2v${markY} M${x} ${g.height - 0.2}v-${markY}"/>`);
-    for (const y of ys) parts.push(`<path d="M0.2 ${y}h${markX} M${g.width - 0.2} ${y}h-${markX}"/>`);
+    // Extend each alignment line to the bleed boundary. Start at the current
+    // PDF edge, including cropped pages; never draw backwards into artwork.
+    const clearance = .15;
+    const leftStart=cropX, leftEnd=g.left-clearance;
+    const rightStart=g.width-cropX, rightEnd=g.width-g.left+clearance;
+    const topStart=cropY, topEnd=g.top-clearance;
+    const bottomStart=g.height-cropY, bottomEnd=g.height-g.top+clearance;
+    parts.push('<g data-crop-marks="to-bleed">');
+    for (const x of xs) {
+      if(topEnd>topStart) parts.push(`<path d="M${x} ${topStart}V${topEnd}"/>`);
+      if(bottomStart>bottomEnd) parts.push(`<path d="M${x} ${bottomStart}V${bottomEnd}"/>`);
+    }
+    for (const y of ys) {
+      if(leftEnd>leftStart) parts.push(`<path d="M${leftStart} ${y}H${leftEnd}"/>`);
+      if(rightStart>rightEnd) parts.push(`<path d="M${rightStart} ${y}H${rightEnd}"/>`);
+    }
+    parts.push('</g>');
     pages.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${output.width}mm" height="${output.height}mm" viewBox="${cropX} ${cropY} ${output.width} ${output.height}"><defs><style>${assets.css}</style></defs><rect width="100%" height="100%" fill="white"/><g stroke="#000" stroke-width="0.15" fill="none">${parts.join('')}</g></svg>`);
   }
   return { pages, geometry: output, warnings: [...warnings] };

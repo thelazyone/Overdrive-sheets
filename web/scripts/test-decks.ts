@@ -19,7 +19,7 @@ assert.deepEqual(imagePlacement({ width: 1000, height: 1000 }, { width: 200, hei
 const offsetDoc = structuredClone(doc); offsetDoc.decks.vessel.cards[0].content.imageOffsetY = 750;
 assert.equal(documentSchema.parse(offsetDoc).decks.vessel.cards[0].content.imageOffsetY, 750);
 assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(doc))), doc);
-assert.equal(new Set(deckTypes.flatMap(type => doc.decks[type].cards.map(card => card.id))).size, 12);
+assert.equal(new Set(deckTypes.flatMap(type => doc.decks[type].cards.map(card => card.id))).size, 19);
 assert.equal(sheetGeometry(88, 63, 'a4', 5).capacity, 8);
 assert.equal(sheetGeometry(88, 63, 'letter', 5).capacity, 6);
 assert.equal(sheetGeometry(88, 63, 'letter', 3).capacity, 8);
@@ -127,12 +127,15 @@ assert.equal(cropped.pages.length, 1);
 assert.equal(cropped.geometry.capacity, 8);
 assert.equal(cropped.geometry.trimWidth, 88);
 assert.equal(cropped.geometry.trimHeight, 63);
-assert.equal(cropped.geometry.width, 186);
-assert.equal(cropped.geometry.height, 282);
-assert.ok(cropped.pages[0].includes('width="186mm" height="282mm" viewBox="12 7.5 186 282"'));
+assert.equal(cropped.geometry.width, 199.5);
+assert.equal(cropped.geometry.height, 282.15);
+assert.ok(cropped.pages[0].includes('width="199.5mm" height="282.15mm"'));
 assert.ok(full.pages[0].includes('width="210mm" height="297mm" viewBox="0 0 210 297"'));
-// Every byte inside the sheet is unchanged, including positions and crop marks.
-assert.equal(cropped.pages[0].slice(cropped.pages[0].indexOf('<defs>')), full.pages[0].slice(full.pages[0].indexOf('<defs>')));
+// Card artwork and placement are unchanged; alignment marks follow the cropped page edge.
+assert.equal(cropped.pages[0].slice(cropped.pages[0].indexOf('<defs>'),cropped.pages[0].indexOf('<g data-crop-marks=')), full.pages[0].slice(full.pages[0].indexOf('<defs>'),full.pages[0].indexOf('<g data-crop-marks=')));
+assert.match(full.pages[0], /M0 7.5H6.85/);
+assert.match(cropped.pages[0], /H6.85/);
+assert.doesNotMatch(cropped.pages[0], /M12 0.2v/);
 const oldScale = JSON.parse(JSON.stringify(croppedDocument)); delete oldScale.cropSheet; oldScale.printScale = 110;
 const migratedCrop = documentSchema.parse(oldScale);
 assert.equal(migratedCrop.cropSheet, true);
@@ -142,6 +145,19 @@ for (const bleed of [3,5] as const) {
   croppedDocument.bleed = bleed;
   const sheet = renderSquadrons(croppedDocument);
   assert.equal(sheet.geometry.capacity, 8);
-  assert.equal(sheet.geometry.width, 2 * 88 + 2 * bleed);
-  assert.equal(sheet.geometry.height, 4 * 63 + 6 * bleed);
+  assert.equal(sheet.geometry.width, 199.5);
+  assert.equal(sheet.geometry.height, 282.15);
 }
+
+const reference=createDocument(); reference.mode='print';
+assert.deepEqual(reference.decks.character.cards.map(c=>c.content.title.toUpperCase()),['GUILD ATTACHÉ','COMMS OFFICER','ARTILLERY EXPERT','QUARTERMASTER','MACHINIST','MEDIC','MECHANIC','REACTOR SPECIALIST']);
+assert.ok(reference.decks.character.cards.every(c=>c.artwork.kind==='none'));
+const referencePages=renderSheets(reference,'character',{icons:{},css:''},(text,size)=>text.length*size*.5,()=> '');
+assert.equal(referencePages.pages.length,1);
+assert.equal((referencePages.pages[0].match(/data-frame-divider="true"/g)||[]).length,8);
+assert.equal((referencePages.pages[0].match(/data-medic-slot="true"/g)||[]).length,1);
+assert.deepEqual(referencePages.warnings,[]);
+const excessiveCrop=structuredClone(croppedDocument); excessiveCrop.bleed=5; excessiveCrop.cropPagePercent=91;
+assert.ok(renderSquadrons(excessiveCrop).warnings.some(w=>w.includes('crop cuts into a card')));
+excessiveCrop.bleed=3;
+assert.ok(!renderSquadrons(excessiveCrop).warnings.some(w=>w.includes('crop cuts into a card')));

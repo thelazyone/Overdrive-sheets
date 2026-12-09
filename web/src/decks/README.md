@@ -111,3 +111,22 @@ Console & systems is available under Style Builder. Its shared style is stored i
 Workspace and selected tabs (including Console & systems) persist across refreshes in browser local storage and desktop preferences. This navigation memory is separate from document saving.
 
 Vessel cards have independent Normal action and Charged action checkboxes, each with collapsible attack settings. Disabled actions retain their values. One enabled action is centered; two are stacked with the charged action below in an accent-colored band, reversed attack colors, and a vertical CHARGE label. Existing documents keep their normal action enabled and charge disabled.
+
+Character reference roster (2026-12-07): new documents include Guild Attaché plus
+Comms Officer, Artillery Expert, Quartermaster, Machinist, Medic, Mechanic, and
+Reactor Specialist. The seven crew effects follow the supplied reference;
+Gunner and Charismatic Officer are omitted. All start with artwork unset and
+retain the original image frame, decorated divider, and lower rules panel.
+Medic has a Med Bay slot using the console cross and an 8.75 mm token square.
+Load crew reference cards merges the seven crew entries into an existing document, preserving other characters, artwork and styles; it removes only Gunner and Charismatic Officer.
+The Med Bay slot checkbox is editable per card.
+
+Crop outer margins uses PDF page size (%) rather than trimming to the tightest
+card bounds. It scales the page boundary only; the card artwork, placement,
+spacing and pagination stay unchanged. Default 95% retains the eight-card A4
+layout with 5 mm bleed, keeping all bleed still inside the page. Fit compensation
+shows 100 divided by the page fraction. Crops intersecting any card trim are
+reported and block export; reduce bleed or increase the percentage to resolve.
+These percentages describe PDF geometry, not a guarantee about printer settings.
+
+Crop alignment lines extend from the current PDF edge to 0.15 mm before the bleed. If the chosen page crop removes an outer margin completely, that edge has no space for a mark; lines never cross into the cards or bleed.

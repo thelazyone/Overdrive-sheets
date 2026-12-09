@@ -1,3 +1,4 @@
+import { medBayCross } from './medbay-symbol';
 import { normalizeShieldGenerator } from '../core/schema';
 import { compactRange, statTextWidth } from './stat-symbols';
 import {shootingSymbol,movementSymbol,firingArc} from './action-symbols';
@@ -446,7 +447,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     if (medCount) parts.push(`<rect data-medbay-token-area="true" x="${medX}" y="${quartersSquareTop}" width="${medCell}" height="${quartersSquareSize}" rx="${cornerRadius}" fill="${pal.background}"/>`);
     for (let i = 0; i < medCount; i++) {
       const mx = medX+medCell/2, my = medTop+(i+.5)*medCell;
-      parts.push(`<path data-med-bay-symbol="true" transform="translate(${mx} ${my})" d="M-.65 -1.8H.65V-.65H1.8V.65H.65V1.8H-.65V.65H-1.8V-.65H-.65Z" fill="${pal.text}"/>`);
+      parts.push(medBayCross(mx,my,pal.text));
     }
     parts.push(`<g data-medbay-label="true" transform="translate(${medLabelX} ${quartersSquareTop+quartersSquareSize/2}) rotate(90)">${text(0, 0, 'MEDBAY', p.sizeLabelSize, true, pal.text, 'middle', featureTracking)}</g></g>`);
     const quartersParts = parts.splice(quartersPartStart);
