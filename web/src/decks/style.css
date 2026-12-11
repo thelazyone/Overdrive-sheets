@@ -48,3 +48,7 @@ body[data-studio-print] .deck-app>.deck-print { display:none!important; }
 body[data-studio-print] .desktop-style { overflow:visible; }
 body[data-studio-print] .deck-app>*:has(.desktop-style) { display:block!important; }
 }
+
+/* Undo sheet packing rotation only on screen; export SVGs stay portrait. */
+.sheet-preview-upright{position:relative}
+.sheet-preview-upright>svg{position:absolute;top:100%;left:0;width:var(--sheet-portrait-width);height:auto;transform:rotate(-90deg);transform-origin:top left}

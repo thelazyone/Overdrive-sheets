@@ -270,3 +270,11 @@ rules are implemented yet.
 Vessels and console systems share stat-symbols.ts for compact numeric ranges
 (no spaces and a half-width en dash), fitted/centered range text, and rounded
 movement arrows/chevrons. Each renderer retains its own physical symbol size.
+
+Character portrait experiment (2026-12-09): Style > Image frame > Character layout
+switches between Classic (the original horizontal-image design) and Portrait panel
+(a tall right portrait with rules alongside). Portrait width is adjustable; image
+zoom and offsets still apply. Saved designs without this setting remain Classic.
+The shared renderer also exposes this option in the desktop Style Builder. Test
+portraits uploaded in the browser remain local draft data, not bundled assets.
+Run `./start-studio.ps1` for the live local preview at http://127.0.0.1:5176/studio/.

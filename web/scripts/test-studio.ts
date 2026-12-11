@@ -607,3 +607,22 @@ for (const layout of ['character', 'objective', 'overdrive', 'vessel', 'squadron
   assert.deepEqual(values('Alpha'), first);
   assert.notDeepEqual(values('Beta'), first);
 }
+
+// Portrait character panels preserve legacy documents and remain tall in both orientations.
+assert.equal(newDesign().parameters.characterLayout, 'classic');
+for (const orientation of ['landscape', 'portrait'] as const) {
+  const character = newDesign();
+  character.layout = 'character';
+  character.orientation = orientation;
+  character.parameters.characterLayout = 'portrait';
+  character.content.character.body = '+1 Control';
+  character.content.character.heading = 'Passive';
+  for (const mode of ['color', 'print'] as const) {
+    character.mode = mode;
+    const result = renderCard(character, assets, measure);
+    assert.ok(result.imageFrame && result.imageFrame.height > result.imageFrame.width);
+    assert.match(result.svg, /data-character-portrait-divider/);
+    assert.doesNotMatch(result.svg, /NaN|Infinity/);
+    assert.equal(result.warnings.length, 0, result.warnings.join('; '));
+  }
+}

@@ -130,3 +130,5 @@ reported and block export; reduce bleed or increase the percentage to resolve.
 These percentages describe PDF geometry, not a guarantee about printer settings.
 
 Crop alignment lines extend from the current PDF edge to 0.15 mm before the bleed. If the chosen page crop removes an outer margin completely, that edge has no space for a mark; lines never cross into the cards or bleed.
+
+Portrait cards packed sideways on a sheet are shown upright by rotating only the sheet preview. PDF, SVG and PNG exports retain the portrait paper orientation and the existing crop dimensions.

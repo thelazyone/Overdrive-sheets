@@ -83,6 +83,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
   const dim = dimensions(d), w = 1000 * dim.width / Math.max(dim.width, dim.height), h = w * dim.height / dim.width;
   const p = { ...d.parameters, line: d.console.line*w/dim.width, titleInset: d.layout === 'vessel' ? d.parameters.vesselTitleInset : d.parameters.titleInset, barcode: d.layout === 'vessel' ? false : d.parameters.barcode, lineSpacing: d.parameters.bodyLineSpacings[d.layout] ?? (d.layout === 'overdrive' ? 2 : d.parameters.lineSpacing), weight: d.parameters.bodyWeights[d.layout] ?? d.parameters.weight }, source = d.content[d.layout], pal = d.palettes[d.mode === 'color' ? 'color' : 'print'], m = p.inset;
   // Normalize before measuring as well as drawing, so uppercase text fits correctly.
+  const portraitCharacter = d.layout === 'character' && p.characterLayout === 'portrait';
   const isOfficer = d.layout === 'character' && source.officer;
   const c = { ...source, traits: d.layout === 'overdrive' ? source.traits.slice(0, 1) : source.traits, title: source.title.toUpperCase(), subtitle: isOfficer ? 'OFFICER' : source.subtitle.toUpperCase(), code: source.code.toUpperCase(), heading: source.heading.toUpperCase() };
   if (d.layout === 'vessel') {
@@ -299,7 +300,33 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       if (d.layout === 'objective' && p.shieldBarcode) edgeBarcode(shieldValue, centerX - 35, -b, 70, Math.max(0, centerY - hexHeight / 2 - 8 + b), 'shield');
     }
     let decorationBottom = h - m;
-    if (d.layout === 'squadron') {
+    let characterDividerX = 0;
+    if (portraitCharacter) {
+      const gap = p.line / 2 + p.imageMargin;
+      const left = m + gap + p.leftDecorationWidth;
+      const panelTop = frameTop + gap;
+      const panelBottom = h - m - gap;
+      const panelHeight = Math.max(1, panelBottom - panelTop);
+      const available = w - m - gap - left;
+      // Keep a portrait crop in either physical card orientation.
+      const portraitWidth = Math.min(panelHeight * 0.75, available * p.characterPortraitWidth / 100);
+      const imageRight = w - m - gap;
+      const imageLeft = imageRight - portraitWidth;
+      const dividerX = imageLeft - gap;
+      characterDividerX = dividerX;
+      art(imageLeft, panelTop, portraitWidth, panelHeight);
+      parts.push(`<g data-character-portrait-divider="true">`, line(dividerX, frameTop, dividerX, h - m), '</g>');
+      parts.push(line(-b, h - m, w + b, h - m));
+      frameCrosses(h - m);
+      for (const y of [frameTop, h - m]) parts.push(frameCross(dividerX, y, p.cross, p.crossGap, p.line, pal.background, pal.light));
+      const textX = left + p.textFrameMargin;
+      const textY = Math.max(panelTop, bandBottom) + p.textFrameMargin;
+      const textWidth = Math.max(1, dividerX - gap - p.textFrameMargin - textX);
+      if (d.mode !== 'color') parts.push(rect(left, panelTop, dividerX - gap - left, panelHeight, '#ffffff', 'data-print-body-panel="true"'));
+      body(textX, textY, textWidth, Math.max(1, panelBottom - textY - 46));
+      if (isOfficer) parts.push(label(`COMMAND ${c.command}`, textX, panelBottom - 12, 22, pal.accent, textWidth, true));
+
+    } else if (d.layout === 'squadron') {
       const panelInset = p.line / 2 + p.imageMargin;
       const imageLeft = m + panelInset + p.leftDecorationWidth;
       art(imageLeft, frameTop + panelInset, w - m - panelInset - imageLeft, h - m - frameTop - 2 * panelInset);
@@ -562,9 +589,10 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     }
     parts.push('</g>');
     const showBottomBarcode = p.bottomBarcode && (d.layout === 'character' || d.layout === 'vessel');
-    const footerOnRail = d.layout === 'objective' || d.layout === 'squadron' || d.layout === 'overdrive';
-    const footerX = footerOnRail ? m + p.cross + p.crossGap + 24 : showBottomBarcode ? edgeBarX + edgeBarWidth + edgeBarGap : start;
-    const footerWidth = inner * 0.66 - (footerX - start);
+    const footerOnRail = portraitCharacter || d.layout === 'objective' || d.layout === 'squadron' || d.layout === 'overdrive';
+    const bottomBarX = portraitCharacter ? m + p.cross + p.crossGap + 8 : edgeBarX;
+    const footerX = portraitCharacter ? (showBottomBarcode ? bottomBarX + edgeBarWidth + edgeBarGap : m + p.cross + p.crossGap + 24) : footerOnRail ? m + p.cross + p.crossGap + 24 : showBottomBarcode ? edgeBarX + edgeBarWidth + edgeBarGap : start;
+    const footerWidth = portraitCharacter ? Math.max(1, characterDividerX - p.cross - p.crossGap - 16 - footerX) : inner * 0.66 - (footerX - start);
     const footerSize = Math.min(12, 12 * footerWidth / Math.max(1, measure(c.footer, 12, true, 700)));
     const footerInk = ink(c.footer, footerSize);
     const footerY = footerOnRail ? h - m - p.line / 2 + footerInk.ascent : (d.layout === 'character' || d.layout === 'vessel') ? h - m + footerInk.ascent : h - m + 23;
@@ -572,7 +600,10 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const footerHeight = Math.max(p.line + 2, footerInk.ascent + footerInk.descent + 2);
       parts.push(rect(footerX - 4, h - m - p.line / 2 - 1, measure(c.footer, footerSize, true, 700) + 8, footerHeight, pal.background, 'data-footer-knockout="true"'));
     }
-    if (showBottomBarcode) edgeBarcode('08', edgeBarX, h - m, edgeBarWidth, m + b, 'bottom');
+    if (showBottomBarcode) {
+      if (portraitCharacter) parts.push(rect(bottomBarX - 4, h - m - p.line / 2 - 1, edgeBarWidth + 8, p.line + 2, pal.background, 'data-bottom-barcode-clearance="true"'));
+      edgeBarcode('08', bottomBarX, h - m, edgeBarWidth, m + b, 'bottom');
+    }
     parts.push(label(c.footer, footerX, footerY, 12, pal.light, footerWidth, true));
 
     // Center the simple incoming mark in the upright; optional artwork can override it.
@@ -595,11 +626,12 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       parts.push(`<image href="${d.symbolImage}" x="${symbolX + logoPad}" y="${symbolY + logoPad}" width="${Math.max(1, uprightWidth - 2 * logoPad)}" height="${Math.max(1, bandTop - symbolY - 2 * logoPad)}" preserveAspectRatio="xMidYMid meet"/>`);
     }
     // Composite labels last: each clears only its own short section of rail.
-    const hasDivider = d.layout !== 'objective' && d.layout !== 'squadron';
+    const hasDivider = !portraitCharacter && d.layout !== 'objective' && d.layout !== 'squadron';
     const actionStart = hasDivider ? decorationBottom : frameTop;
     const actionSpan = h - m - actionStart;
     inlineLabel(c.inlineLeft, m, actionStart + actionSpan * 0.42, true, actionSpan * 0.6, 'left');
     if (hasDivider) inlineLabel(c.inlineDivider, m + (w - 2 * m) * 0.42, decorationBottom, false, (w - 2 * m) * 0.55, 'divider');
+    else if (portraitCharacter) inlineLabel(c.inlineDivider, (characterDividerX + w - m) / 2, h - m, false, w - m - characterDividerX - 2 * (p.cross + p.crossGap + 16), 'divider');
     else inlineLabel(c.inlineDivider, m + (w - 2 * m) * 0.65, h - m, false, (w - 2 * m) * 0.5, 'divider');
     const imageSpan = decorationBottom - frameTop;
     inlineLabel(c.inlineRight, w - m, frameTop + imageSpan * 0.2, true, Math.max(1, imageSpan * 0.3 - p.cross - p.crossGap), 'right');
