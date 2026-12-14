@@ -61,7 +61,9 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const margin=35, right=1480-margin, bottom=2100-margin;
   const spacing=p.crossGap*unit+line/2;
   const pad=spacing+line/2;
-  const fieldBottom=214;
+  const dividerExtra=10; // 1 mm on each side of the internal rails
+  const dividerGap=pad+dividerExtra;
+  const fieldBottom=224;
   const row=fieldBottom+pad;
   const logoLeft=right-(row-margin);
   function rail(y:number,copy='',center?:number) {
@@ -203,7 +205,9 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const headingUnits=Math.max(...headings.map(text=>measure(text,100,true,p.titleWeight)/100));
   const insertSize=Math.min(sub,(660-left-cut-inside)/headingUnits);
   const caps=capitals(insertSize);
-  const bandTop=fieldBottom+spacing, bandBottom=bandTop+caps.height+2*spacing;
+  const registryEnd=fieldBottom+dividerGap;
+  rail(registryEnd,'RPA > ENTERPRISE REGISTRY > TRAIT DECLARATION',740);
+  const bandTop=registryEnd+dividerGap, bandBottom=bandTop+caps.height+2*spacing;
   const bandWidth=left+headingUnits*insertSize+inside+cut;
   const split=740+inside+cut+inside;
   function insertBand(topY:number,bottomY:number,fromRight:boolean,width=bandWidth) {
@@ -227,7 +231,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     insertBand(bandTop,bandBottom,i===1);
     bandTitle(text,bandTop+spacing+caps.ascent,i===1);
   });
-  const contentTop=bandBottom+spacing;
+  const contentTop=bandBottom+inside;
   const entity=doc.charterEntity;
   const logoInset=line+spacing/2;
   const corporateHash=titleFingerprint(company+'|'+(entity.logo ? logoFingerprint(entity.logo) : 'Trading Guild'));
@@ -275,12 +279,11 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     fingerprint,termsX,noteBottom-captionHeight,left+width-termsX,'right');
   const recordSize=Math.min(body*.65,20.5);
   const recordBox=capitals(recordSize);
-  const linePitch=recordBox.height+spacing;
+  const linePitch=recordBox.height+pad;
   const noticeY=contentTop+entries.length*linePitch+noteInk.ascent;
   const noteBottomEdge=noticeY+noteStep;
   const recordHeight=noteBottomEdge+noteInk.descent-contentTop-2*logoInset;
-  const dividerExtra=10; // 1 mm on each side of the internal rails
-  const headerEnd=contentTop+recordHeight+2*logoInset+pad+dividerExtra;
+  const headerEnd=contentTop+recordHeight+2*logoInset+dividerGap;
   function sectionCode(tag:string,start:number,i:0|1) {
     const railX=i===0?margin:right;
     const length=measure(tag,codeSize,true,700);
@@ -360,7 +363,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   image(logos.rpa,(logoLeft+right-logoSize)/2,logoTop,logoSize,false,color?'invert(1) brightness(.33)':'invert(.33)');
   const licenseRail='RPA > CONDITIONAL LICENSE > TRANSFER PROHIBITED';
   rail(headerEnd,licenseRail,1480*.48);
-  const upgradeTop=headerEnd+pad+dividerExtra;
+  const upgradeTop=headerEnd+dividerGap;
   const subtitleTop=upgradeTop+spacing+caps.height+spacing;
   const levelText='CUMULATIVE INVESTMENT (IN CREDITS)';
   const levelWidth=148;
@@ -406,7 +409,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const validationHash=stripHash(company+'|charter upgrades',validationWidth);
   out.push(fingerprintBarcode(validationHash,validationX,upgradeBottom+pad,validationWidth,validationHeight,light,unit));
   captionPair(validation,validationX,graphTop+halfHeight-pad-captionHeight,validationWidth,'right');
-  const tierGap=72, tierPitch=2*halfHeight+tierGap;
+  const tierGap=82, tierPitch=2*halfHeight+tierGap;
   const layout = upgrades.map(u=>({...u, cx: 740+(u.x-450)*1.52, cy: graphTop+u.tier*tierPitch}));
   // Space arrivals left-to-right, then route each source as a single tree.
   const portGap=bracket+line;
@@ -484,7 +487,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   rail(reputationTop,licenseRail,1480*.68);
   const reputationTitle='STAKEHOLDERS REPUTATION';
   const reputationWidth=left+measure(reputationTitle,insertSize,true,p.titleWeight)+inside+cut;
-  const reputationBand=reputationTop+pad+dividerExtra;
+  const reputationBand=reputationTop+dividerGap;
   const reputationBottom=reputationBand+caps.height+2*spacing;
   insertBand(reputationBand,reputationBottom,true,reputationWidth);
   bandTitle(reputationTitle,reputationBand+spacing+caps.ascent,true);
@@ -506,7 +509,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const scoreX=x+scoreHeight+spacing;
   const scoreWidth=x+nodeWidth-inside-bracket-scoreX;
   const suffix='/ 10', suffixWidth=measure(suffix,sub,true,p.titleWeight);
-  const rowHeight=Math.max(headerHeight,2*halfHeight), rowGap=2*inside;
+  const rowHeight=Math.max(headerHeight,2*halfHeight), rowGap=2*inside+pad;
   stakeholders.forEach((name,i)=>{
     const cy=reputationBottom+inside+rowHeight/2+i*(rowHeight+rowGap);
     const namesTop=cy-headerHeight/2;
