@@ -57,6 +57,7 @@ body[data-studio-print] .deck-app>*:has(.desktop-style) { display:block!importan
 .charter-scroll{flex:1;overflow:auto;padding:14px;container-type:size}
 .charter-scroll .sheet-preview{margin:auto;max-width:none}
 .charter-workspace .sheet-toolbar{padding:12px 18px;gap:16px}
+.charter-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto}
 
 .charter-layout{display:grid;grid-template-columns:min(310px,32%) minmax(0,1fr);flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
 .charter-layout .check{display:flex;align-items:center;gap:8px;margin:8px 0}

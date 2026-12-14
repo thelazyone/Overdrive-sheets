@@ -1,6 +1,6 @@
-import { Charter, insignia } from './charter/Charter';
-import { renderCharter } from './charter/render';
-import { namespaceSvg } from '../studio/svg-output';
+import { Charter, loadInsignia } from './charter/Charter';
+import { renderCharter, type Insignia } from './charter/render';
+import { charterPrintPage, namespaceSvg } from '../studio/svg-output';
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Studio } from '../studio/App';
 import { loadAssets, type Assets } from '../studio/assets';
@@ -42,6 +42,7 @@ export function DeckApp() {
   const [exportPage, setExportPage] = createSignal(1);
   createEffect(() => { type(); setExportPage(1); });
   const [assets, setAssets] = createSignal<Assets>();
+  const [insignia, setInsignia] = createSignal<Insignia>();
   const [dirty, setDirty] = createSignal(true);
   const [restoring, setRestoring] = createSignal(!!desktop);
   const [file, setFile] = createSignal('Untitled document');
@@ -65,6 +66,9 @@ export function DeckApp() {
   const selectedCard = () => deck().cards.find(card => card.id === selected()) || deck().cards[0];
   onMount(async () => {
     try { setAssets(await loadAssets()); } catch (error) { setStatus(String(error)); }
+  });
+  onMount(async () => {
+    try { setInsignia(await loadInsignia()); } catch (error) { setStatus(String(error)); }
   });
   onMount(async () => {
     if (!desktop) return;
@@ -174,7 +178,15 @@ export function DeckApp() {
   const selectedId = createMemo(() => selectedCard()?.id);
   const renderSelectedCard = createMemo(() => renderDocument().decks[type()].cards.find(card => card.id === selectedId()));
   const isCharter = () => tab() === 'charter';
-  const charter = createMemo(() => isCharter() && assets() ? renderCharter(renderDocument(), assets()!, insignia, measure) : '');
+  const [charterA4, setCharterA4] = createSignal(false);
+  async function exportCharterPDF(size: 'A5' | 'A4') {
+    setCharterA4(size === 'A4');
+    try {
+      if (desktop) await exportPDF();
+      else window.print();
+    } finally { setCharterA4(false); }
+  }
+  const charter = createMemo(() => isCharter() && assets() && insignia() ? renderCharter(renderDocument(), assets()!, insignia()!, measure) : '');
   const sheets = createMemo(() => !isCharter() && assets() ? renderSheets(renderDocument(), type(), assets()!, measure, resolveArtwork) : undefined);
   const singleCard = createMemo(() => {
     const card = renderSelectedCard();
@@ -211,14 +223,23 @@ export function DeckApp() {
     finally { setBusy(false); }
   }
   async function exportPagePNG(index: number, dpi: 300 | 600) {
+    if (isCharter()) {
+      const svg = charter();
+      if (!svg || busy() || previewPending()) return;
+      return exportSheetImage({ svg, width: 148, height: 210 }, `RPA-A5-${doc().mode}`, dpi, 'Charter');
+    }
     const snapshot = sheets();
     if (!snapshot?.pages[index] || snapshot.warnings.length || busy() || previewPending() || loading() || missing().length) return;
     const name = (file().split(/[\\/]/).pop() || 'Overdrive').replace(/\.(overdrive\.)?json$/i, '').replace(/[^a-z0-9_-]+/gi, '-');
+    return exportSheetImage({ svg: snapshot.pages[index], width: snapshot.geometry.width, height: snapshot.geometry.height },
+      `${name}-${type()}-page-${index + 1}`, dpi, `Page ${index + 1}`);
+  }
+  async function exportSheetImage(page: Parameters<typeof cardPNG>[0], name: string, dpi: 300 | 600, label: string) {
     setBusy(true);
     try {
-      const result = await cardPNG({ svg: snapshot.pages[index], width: snapshot.geometry.width, height: snapshot.geometry.height }, dpi);
-      download(result.blob, `${name}-${type()}-page-${index + 1}-${dpi}dpi.png`);
-      setStatus(`Page ${index + 1} PNG prepared · ${result.width} × ${result.height} px`);
+      const result = await cardPNG(page, dpi);
+      download(result.blob, `${name}-${dpi}dpi.png`);
+      setStatus(`${label} PNG prepared · ${result.width} × ${result.height} px`);
     } catch (error) { setStatus(`Page PNG export failed: ${String(error)}`); }
     finally { setBusy(false); }
   }
@@ -240,12 +261,14 @@ export function DeckApp() {
         entity={doc().charterEntity} editEntity={(key,value)=>update(next=>{ next.charterEntity[key]=value; })}
         url={doc().charterUrl} setUrl={url=>update(next=>{ next.charterUrl=url; })}
         purchased={doc().charterUpgrades} purchase={ids=>update(next=>{ next.charterUpgrades=ids; })}
+        closing={doc().charterClosing} editClosing={(key,value)=>update(next=>{ next.charterClosing[key]=value; })}
         reputation={doc().charterReputation}
         setPoints={(i,points)=>update(next=>{ next.charterReputation[i].points=points; })}
         setReward={(i,j,name)=>update(next=>{ next.charterReputation[i].rewards[j]=name; })}
         selected={doc().charterTraits} select={values=>update(next=>{ next.charterTraits=values; })}
         svg={charter()} zoom={sheetZoom()} setZoom={setSheetZoom}
-        disabled={busy() || previewPending() || !charter()} exportPDF={()=>desktop ? void exportPDF() : window.print()}/>
+        disabled={busy() || previewPending() || !charter()} exportPDF={exportCharterPDF}
+        exportPNG={dpi=>void exportPagePNG(0,dpi)}/>
     </Show>
     <Show when={!isCharter()}>
     <Show when={tab() === 'style'} fallback={<div class="deck-workspace">
@@ -326,7 +349,7 @@ export function DeckApp() {
     </Show>
     </Show>
     <footer class="deck-status" role="status">{busy() ? 'Working…' : status() || (dirty() ? 'Unsaved changes' : 'All changes saved')}<span>Artwork stays on your computer</span></footer>
-    <div class="deck-print"><For each={isCharter() ? [charter()] : sheets()?.pages || []}>{svg => <div class="deck-print-page" innerHTML={namespaceSvg(svg, "print")}/>}</For></div>
-    <style>{isCharter() ? '@media print { @page { size: 148mm 210mm; margin: 0; } }' : tab() === 'decks' ? `@media print { @page { size: ${sheets()?.geometry.width || 210}mm ${sheets()?.geometry.height || 297}mm; margin: 0; } }` : ''}</style>
+    <div class="deck-print"><For each={isCharter() ? [charterA4() ? charterPrintPage(charter()) : charter()] : sheets()?.pages || []}>{svg => <div class="deck-print-page" innerHTML={namespaceSvg(svg, "print")}/>}</For></div>
+    <style>{isCharter() ? `@media print { @page { size: ${charterA4() ? '210mm 297mm' : '148mm 210mm'}; margin: 0; } }` : tab() === 'decks' ? `@media print { @page { size: ${sheets()?.geometry.width || 210}mm ${sheets()?.geometry.height || 297}mm; margin: 0; } }` : ''}</style>
   </div></Show>;
 }

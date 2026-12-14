@@ -2,28 +2,44 @@ import { createSignal, For, onCleanup } from 'solid-js';
 import { dataURL } from '../../studio/assets';
 import { traits } from '../../studio/model';
 import { connected, spent, upgrades } from '../../charter/model';
-import { stakeholders, rewardSteps, charterUrl, defaultCharterUrl, entityFields, type CharterEntity, type DeckDocument } from '../model';
+import { charterUpgradeTitle } from './render';
+import { charterTotals, stakeholders, rewardSteps, charterUrl, defaultCharterUrl, entityFields, type CharterEntity, type DeckDocument } from '../model';
+import signature from './slarti_signature.jpg?inline';
 import rpa from './rpa.png?inline';
 import guild from './trading-guild.png?inline';
 import armada from './armada.png?inline';
 import union from './union.png?inline';
 
-export const insignia = { rpa, stakeholders: [guild, armada, union] };
+// SVG rendered as a standalone image cannot load external files, including Vite dev URLs.
+export async function loadInsignia() {
+  const [authority, officer, ...stakeholders] = await Promise.all(
+    [rpa, signature, guild, armada, union].map(async source => {
+      if (source.startsWith('data:')) return source;
+      const response = await fetch(source);
+      if (!response.ok) throw new Error('Could not load charter logos or signature.');
+      return dataURL(await response.blob());
+    })
+  );
+  return { rpa: authority, signature: officer, stakeholders };
+}
 
 export function Charter(props: {
   purchased:string[]; purchase:(ids:string[])=>void;
   reputation:DeckDocument['charterReputation'];
   setPoints:(i:number,points:number)=>void;
   setReward:(i:number,j:number,name:string)=>void;
+  closing:DeckDocument['charterClosing'];
+  editClosing:(key:keyof DeckDocument['charterClosing'],value:string)=>void;
   entity: CharterEntity;
   editEntity: (key:keyof CharterEntity,value:string)=>void;
   selected: DeckDocument['charterTraits'];
   select: (values:DeckDocument['charterTraits'])=>void;
   url:string; setUrl:(url:string)=>void;
   company: string; edit: (name:string)=>void; svg: string; disabled:boolean;
-  exportPDF: ()=>void; zoom:number; setZoom:(value:number)=>void;
+  exportPDF: (size:'A5'|'A4')=>void; exportPNG:(dpi:300|600)=>void; zoom:number; setZoom:(value:number)=>void;
 }) {
   const [loading,setLoading]=createSignal(false);
+  const exportDisabled=()=>loading() || props.disabled || !charterUrl(props.url);
   const [error,setError]=createSignal('');
   let disposed=false;
   onCleanup(()=>{ disposed=true; });
@@ -75,7 +91,7 @@ export function Charter(props: {
             <label class="check"><input type="checkbox" data-purchase={u.id} checked={props.purchased.includes(u.id)}
               disabled={!u.parents.some(id=>props.purchased.includes(id))}
               onChange={e=>props.purchase(connected(e.currentTarget.checked ? [...props.purchased,u.id] : props.purchased.filter(id=>id!==u.id)))}/>
-              {u.name}</label>
+              {charterUpgradeTitle(u)}</label>
           }</For>
         </fieldset>
         <fieldset>
@@ -94,6 +110,17 @@ export function Charter(props: {
             </div>
           }</For>
         </fieldset>
+        <fieldset>
+          <legend>Cumulative operational results</legend>
+          <For each={charterTotals}>{([key,title])=>
+            <label>{title}<input type="text" inputmode="numeric" maxlength={6} placeholder="Leave blank to write in"
+              value={props.closing[key]} onInput={e=>{
+                const input=e.currentTarget;
+                input.value=input.value.replace(/\D/g,'');
+                props.editClosing(key,input.value);
+              }}/></label>
+          }</For>
+        </fieldset>
         <label>QR destination<input type="url" maxlength={2048} value={props.url} onInput={e=>props.setUrl(e.currentTarget.value)} /></label>
         {!charterUrl(props.url) && <p role="alert">Enter a full http or https address to export.</p>}
         <button onClick={()=>props.setUrl(defaultCharterUrl)}>Reset to console builder</button>
@@ -103,8 +130,14 @@ export function Charter(props: {
     <div class="sheet-toolbar">
       <strong>A5 · 148 × 210 mm</strong>
       <label>Zoom · {props.zoom}% <input type="range" min={50} max={300} step={5} value={props.zoom} onInput={e=>props.setZoom(e.currentTarget.valueAsNumber)}/></label>
-      <button onClick={()=>props.setZoom(100)}>Fit sheet</button>
-      <button disabled={loading() || props.disabled || !charterUrl(props.url)} onClick={props.exportPDF}>Export A5 PDF</button>
+      <div class="charter-actions">
+        <button onClick={()=>props.setZoom(100)}>Fit sheet</button>
+        <button disabled={exportDisabled()} onClick={()=>props.exportPDF('A5')}>Export A5 PDF</button>
+        <button disabled={exportDisabled()} onClick={()=>props.exportPDF('A4')} title="A5 centered on A4 with crop marks">Export A4 PDF</button>
+        <For each={[300,600] as const}>{dpi=>
+          <button disabled={exportDisabled()} onClick={()=>props.exportPNG(dpi)}>PNG · {dpi} DPI</button>
+        }</For>
+      </div>
     </div>
     <div class="charter-scroll">
       <div class="sheet-preview" style={{width:`calc(min(100cqw, 70.476cqh) * ${props.zoom/100})`}} innerHTML={props.svg}/>

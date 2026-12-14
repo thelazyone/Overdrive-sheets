@@ -1,4 +1,5 @@
 import { renderCharter } from '../src/decks/charter/render';
+import { charterPrintPage } from '../src/studio/svg-output';
 import { upgrades } from '../src/charter/upgrades.json';
 import { traits } from '../src/studio/model';
 
@@ -167,12 +168,14 @@ assert.ok(!renderSquadrons(excessiveCrop).warnings.some(w=>w.includes('crop cuts
 
 const charterDoc = documentSchema.parse({ ...doc, charterCompany: undefined });
 assert.equal(charterDoc.charterCompany, '');
+const legacyClosing=documentSchema.parse({...doc,charterClosing:{assistant:'Legacy entry',contracts:'17'}});
+assert.deepEqual(legacyClosing.charterClosing,{contracts:'17',expeditions:'',grossProfit:''});
 assert.deepEqual(documentSchema.parse({...doc, charterTraits:undefined}).charterTraits,[]);
 assert.ok(!documentSchema.safeParse({...doc, charterTraits:traits.slice(0,3)}).success);
 charterDoc.charterTraits=['Science','Exploration'];
 charterDoc.charterCompany = 'A & B <Co>';
 const icons = Object.fromEntries(traits.map(name=>[name,'icon']));
-const qrPreview = (charterUrl:string) => renderCharter({...charterDoc, charterUrl}, { icons, css:'' }, {rpa:'logo', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
+const qrPreview = (charterUrl:string) => renderCharter({...charterDoc, charterUrl}, { icons, css:'' }, {rpa:'logo',signature:'signature', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
 assert.equal(documentSchema.parse({...doc, charterUrl:undefined}).charterUrl,'https://thelazyone.github.io/Overdrive-sheets/overdrive/');
 assert.match(qrPreview('https://example.org/?a=1&b=2'), /href="https:\/\/example.org\/\?a=1&amp;b=2"/);
 assert.doesNotMatch(qrPreview('javascript:alert(1)'), /<a href=/);
@@ -181,29 +184,38 @@ assert.ok(!documentSchema.safeParse({...charterDoc,charterUpgrades:['basic','hab
 const filled=documentSchema.parse({...charterDoc,mode:'color',charterUpgrades:['basic','tonnage','habitat']});
 filled.charterReputation[0].points=6;
 filled.charterReputation[0].rewards[0]='A & B';
-const preview=renderCharter(filled,{icons,css:''},{rpa:'logo',stakeholders:['a','b','c']},(text,size)=>text.length*size*.55);
+const preview=renderCharter(filled,{icons,css:''},{rpa:'logo',signature:'signature',stakeholders:['a','b','c']},(text,size)=>text.length*size*.55);
 const palette=filled.decks.character.style.palettes.color;
 assert.ok(preview.split('data-stem="tonnage"')[1].split('</g>')[0].includes('stroke="'+palette.accent+'"'));
-assert.ok(preview.split('data-stem="escorting"')[1].split('</g>')[0].includes('stroke="'+palette.light+'"'));
+const charterSecondary = preview.match(/data-short-hash="true"[^>]*fill="([^"]+)"/)?.[1];
+assert.equal(charterSecondary, '#909290');
+assert.ok(preview.split('data-stem="escorting"')[1].split('</g>')[0].includes('stroke="'+charterSecondary+'"'));
 assert.equal([...preview.matchAll(/data-active="true"/g)].length,2);
 assert.ok(preview.includes('>A &amp; B</text>'));
 assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(filled))).charterReputation,filled.charterReputation);
 for (const mode of ['print','color','low-color'] as const) {
   charterDoc.mode = mode;
-  const svg = renderCharter(charterDoc, { icons, css:'' }, {rpa:'logo', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
+  const svg = renderCharter(charterDoc, { icons, css:'' }, {rpa:'logo',signature:'signature', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
+  assert.ok(svg.includes('Iain M Slartibartfast'));
+  assert.ok(svg.includes('href="signature"'));
+  assert.ok(svg.includes(`filter="url(#rpa-signature-${mode})"`));
   assert.match(svg,/width="148mm" height="210mm"/);
+  const a4 = charterPrintPage(svg);
+  assert.match(a4,/width="210mm" height="297mm" viewBox="0 0 210 297"/);
+  assert.ok(a4.includes('x="31" y="43.5" width="148" height="210" viewBox="0 0 1480 2100"'));
+  assert.ok(a4.includes('M29 43.5h-6M31 41.5v-6') && a4.includes('M181 253.5h6M179 255.5v6'));
   assert.match(svg,/data-short-hash="true"[^>]*>#[0-9]{7}<\/text>/);
   const badgeSizes=[...svg.matchAll(/<rect [^>]*width="([^"]+)" height="([^"]+)" [^>]*data-decoration-box=/g)];
-  assert.equal(badgeSizes.length,4);
+  assert.equal(badgeSizes.length,8);
   assert.equal(new Set(badgeSizes.map(m=>m[1]+'x'+m[2])).size,1);
   const captions=[...svg.matchAll(/<text [^>]*font-family="([^"]+)" font-weight="([^"]+)" font-size="([^"]+)"[^>]*>(VALID FOR OPERATIONS|LOREM IPSUM|THE PURSUANT IS|THE DIGITAL CHARTER)/g)];
-  assert.equal(captions.length,4);
+  assert.equal(captions.length,6);
   assert.equal(new Set(captions.map(m=>m.slice(1,4).join('/'))).size,1);
   const hash=svg.match(/data-title-barcode="([0-9a-f]+)"/)![1];
   const blocks=hash.match(/.{16}/g)!;
   assert.ok(blocks.length>3);
   assert.equal(new Set(blocks).size,blocks.length,'Company barcode must not tile a 64-bit fingerprint');
-  assert.ok(renderCharter(charterDoc,{ icons, css:'' },{rpa:'logo',stakeholders:['a','b','c']},(text,size)=>text.length*size*.55).includes(hash));
+  assert.ok(renderCharter(charterDoc,{ icons, css:'' },{rpa:'logo',signature:'signature',stakeholders:['a','b','c']},(text,size)=>text.length*size*.55).includes(hash));
   assert.deepEqual([...svg.matchAll(/data-trait="([^"]+)"/g)].map(m=>m[1]),['Exploration','Science']);
   assert.match(svg,/A &amp; B &lt;Co&gt;/);
   const targets=new Map<string,number>();
@@ -227,7 +239,14 @@ for (const mode of ['print','color','low-color'] as const) {
     assert.equal(new Set(arrivals).size, u.parents.length, `${u.name} needs distinct incoming lines`);
     const node = svg.split(`data-upgrade="${u.id}">`)[1].split('</g>')[0];
     const copy = [...node.matchAll(/<text [^>]*>([^<]+)<\/text>/g)].map(m=>m[1]);
-    assert.equal(copy.join(' '), u.name.toUpperCase()+' '+u.description);
+    assert.equal(copy.length,2,'One title and one description per upgrade');
+    assert.equal(copy[0],u.id==='perimeter'?'PERIMETER DEFENSE':u.name.toUpperCase());
+    assert.equal(copy[1],({
+      habitat:'Capital Ship crew and operations.',
+      storage:'Onboard manufacturing and storage.',
+      ordnance:'Offensive/defensive Torpedo Systems.',
+      fire:'Heavy turrets, Systems, Platforms.',
+    } as Record<string,string>)[u.id]??u.description);
     assert.match(node,/v32h7M.*v32h-7/);
   }
   assert.equal([...svg.matchAll(/data-reward="/g)].length,9);

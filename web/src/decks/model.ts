@@ -42,8 +42,14 @@ const reputationSchema = z.object({
   points:z.number().int().min(0).max(10).default(0),
   rewards:z.array(z.string().max(48)).length(rewardSteps.length).default(()=>rewardSteps.map(()=>'')),
 });
+export const charterTotals = [['contracts','Contracts fulfilled'],['expeditions','Expeditions complete'],['grossProfit','Gross profit']] as const;
+const totalField=z.string().regex(/^\d{0,6}$/).default('');
+const closingSchema=z.object({
+  contracts:totalField, expeditions:totalField, grossProfit:totalField,
+});
 export const documentSchema = z.object({
   kind: z.literal('overdrive-decks'), version: z.literal(1), name: z.string().max(200),
+  charterClosing:closingSchema.default({}),
   charterUpgrades:z.array(z.string()).max(upgrades.length).refine(ids=>ids.includes('basic') && connected(ids).length===ids.length).default(['basic']),
   charterReputation:z.array(reputationSchema).length(stakeholders.length).default(()=>stakeholders.map(()=>({}))),
   charterEntity: entitySchema.default({}),

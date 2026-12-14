@@ -21,5 +21,5 @@ export function numberBadgePair(unit: number, radius: number, palette: {backgrou
         `<text data-decoration-number="${i}" transform="${transform}" text-anchor="middle" dominant-baseline="central" fill="${palette.light}" font-family="StudioHeading" font-weight="700" font-size="${fontSize}">${decorationNumber(fingerprint,i)}</text>`;
     }).join('');
   }
-  return {width:vertical?w:2*w+gap,height:vertical?2*h+gap:h,stroke,render};
+  return {width:vertical?w:2*w+gap,height:vertical?2*h+gap:h,gap,stroke,render};
 }

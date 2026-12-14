@@ -9,11 +9,15 @@ import { frameCross } from '../../studio/frame-cross';
 import { roundedContour, roundedPolyline, type Point } from '../../studio/rounded-contour';
 import { escapeXML, fingerprintBarcode, titleFingerprint, type Measure } from '../../studio/render';
 import type { Assets } from '../../studio/assets';
-import { stakeholders, rewardSteps, charterUrl, entityFields, type DeckDocument } from '../model';
+import { charterTotals, stakeholders, rewardSteps, charterUrl, entityFields, type DeckDocument } from '../model';
 import qrcode from 'qrcode-generator';
 
 import { spent } from '../../charter/model';
-export type Insignia = { rpa: string; stakeholders: string[] };
+export type Insignia = { rpa: string; signature: string; stakeholders: string[] };
+
+export function charterUpgradeTitle({id,name}: {id:string;name:string}) {
+  return id==='perimeter' ? 'Perimeter Defense' : name;
+}
 
 // Avoid rehashing a large data URL on each keystroke. Keep only the current logo.
 let lastLogo='', lastHash='';
@@ -31,9 +35,17 @@ function logoFingerprint(source:string) {
 export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia, measure: Measure) {
   const style = doc.decks.character.style, p = style.parameters;
   const color = doc.mode === 'color';
-  const { background: bg, text: ink, light, dark } = style.palettes[color ? 'color' : 'print'];
+  const { background: bg, text: ink, light: secondary, dark: panelColor } = style.palettes[color ? 'color' : 'print'];
   const field = style.palettes.print.dark;
   const printing=doc.mode==='print';
+  function towardBackground(hex:string,amount:number) {
+    return hex.replace(/[0-9a-f]{2}/gi,(channel,offset)=>{
+      const start=parseInt(channel,16), end=parseInt(bg.slice(offset,offset+2),16);
+      return Math.round(start+(end-start)*amount).toString(16).padStart(2,'0');
+    });
+  }
+  const light=towardBackground(secondary, color ? 0.15 : printing ? 1/3 : 0);
+  const dark=color?towardBackground(panelColor,.22):panelColor;
   const accent = doc.mode === 'print' ? ink : style.palettes.color.accent;
   const unit = CARD_UNIT_MM * 10, line = style.console.line * 10;
   const cut = style.console.diagonalCut * 10, radius = style.console.cornerRadius * 10;
@@ -41,6 +53,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const sub = Math.min(31,p.subtitleSize * unit);
   const body = Math.min(34,p.bodySize * unit);
   const out = ['<svg xmlns="http://www.w3.org/2000/svg" width="148mm" height="210mm" viewBox="0 0 1480 2100" role="img" aria-label="RPA salvage charter">'];
+  out.push(`<defs><style>${assets.css}</style></defs>`);
   function rect(x:number,y:number,w:number,h:number,fill:string,stroke='none') {
     out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${line}"/>`);
   }
@@ -61,11 +74,13 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const margin=35, right=1480-margin, bottom=2100-margin;
   const spacing=p.crossGap*unit+line/2;
   const pad=spacing+line/2;
-  const dividerExtra=10; // 1 mm on each side of the internal rails
-  const dividerGap=pad+dividerExtra;
-  const fieldBottom=224;
-  const row=fieldBottom+pad;
-  const logoLeft=right-(row-margin);
+  const dividerGap=pad*1.2;
+  const bandOffset=dividerGap+10; // Reserve 1 mm for the caption below each rail.
+  // Scale only the clear space between visible lines, leaving cap heights intact.
+  const leadingScale=1.5;
+  const lineGap=spacing*leadingScale;
+  const lineStep=(height:number,pitch:number)=>height+(pitch-height)*leadingScale;
+  const fieldBottom=224+6*(lineGap-spacing);
   function rail(y:number,copy='',center?:number) {
     path(`M0 ${y}H1480`);
     for (const x of [margin,right]) out.push(frameCross(x,y,p.cross*unit,p.crossGap*unit,line,bg,light));
@@ -94,8 +109,20 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     return {ascent,height:ascent+(metric?.descent??0)};
   }
   const left=margin+pad, top=margin+pad;
+  // Reserve only the actual logo width and one gutter for the authority block.
+  const authority='ISSUED UNDER AUTHORITY OF';
+  const captionRatio=measure(authority,100,true,p.titleWeight)/100;
+  const captionSize=(fieldBottom-top-lineGap)/(captionRatio+capitals(100).height/100);
+  const caption=capitals(captionSize);
+  const logoTop=top+caption.height+lineGap;
+  const logoSize=fieldBottom-logoTop, logoLeft=right-pad-logoSize;
+  label(authority,logoLeft,top+caption.ascent,captionSize,logoSize,light,true);
+  function rpaLogo(x:number,y:number,size:number) {
+    image(logos.rpa,x,y,size,false,color?'invert(1) brightness(.27)':printing?'invert(.8)':'invert(.33)');
+  }
+  rpaLogo(logoLeft,logoTop,logoSize);
   const heading='OUTER SYSTEM RESOURCE SALVAGE CHARTER';
-  const available=logoLeft-pad-left;
+  const available=logoLeft-spacing-left;
   const gap=spacing;
   const headingSize=Math.min(title,(available-gap)/(measure(heading,100,true,p.titleWeight)/100+.78));
   const bounds=capitals(headingSize);
@@ -110,13 +137,13 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const badges=numberBadgePair(unit,radius,{background:bg,light},'horizontal');
   const badgeY=fieldBottom-badges.height-badges.stroke/2;
   const smallText=10;
-  const noteBox=capitals(smallText), leading=smallText*1.2;
+  const noteBox=capitals(smallText), leading=lineStep(noteBox.height,smallText*1.2);
   const noteTop=Math.min(badgeY+(badges.height-noteBox.height-leading)/2,fieldBottom-leading-noteBox.height);
   const noteBottom=noteTop+leading+noteBox.height;
 
   const destination=charterUrl(doc.charterUrl);
-  const registryTop=top+square+spacing;
-  const qrY=registryTop+line/2, side=noteBottom-line/2-qrY, qrX=logoLeft-pad-line/2-side;
+  const registryTop=top+square+lineGap;
+  const qrY=registryTop+line/2, side=noteBottom-line/2-qrY, qrX=logoLeft-spacing-line/2-side;
   if (destination) {
     const qr=qrcode(0,'M');
     qr.addData(destination,'Byte');
@@ -158,7 +185,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const fingerprint=titleFingerprint(company||'009401');
   const code=company ? String(BigInt('0x'+fingerprint)%10000000n).padStart(7,'0') : '0009401';
   const hashText='#'+code;
-  const barY=registryTop+registryBox.height+spacing;
+  const barY=registryTop+registryBox.height+lineGap;
   const barHeight=Math.min(30,p.subtitleSize*unit);
   const digits=capitals(100,700,'0123456789');
   const hashSize=100*barHeight/digits.height;
@@ -167,18 +194,20 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   out.push(`<text data-short-hash="true" x="${left}" y="${hashBaseline}" fill="${light}" font-family="StudioHeading" font-weight="700" font-size="${hashSize}">${hashText}</text>`);
   // Expand the name itself to cover the complete strip at the card renderer's module pitch.
   const barWidth=left+width-barX;
+  // Keep the full card fingerprint and crop its bars at double the normal pitch.
+  const barcodeScale=2*unit;
   function stripHash(seed:string,stripWidth:number) {
     return bytesToHex(shake256(seed.normalize('NFC'),{dkLen:Math.ceil(stripWidth/(2*unit*8))}));
   }
   const barHash=stripHash(company,barWidth);
   out.push(`<g data-title-barcode="${barHash}">`,
-    fingerprintBarcode(barHash,barX,barY,barWidth,barHeight,light,unit),'</g>');
+    fingerprintBarcode(barHash,barX,barY,barWidth,barHeight,light,barcodeScale),'</g>');
 
-  const issuerTop=barY+barHeight+spacing;
+  const issuerTop=barY+barHeight+lineGap;
   const issuer='ISSUED PURSUANT:';
   const issuerWidth=measure(issuer,registrySize,true,p.titleWeight);
   label(issuer,left,issuerTop+registryBox.ascent,registrySize,width,light,true);
-  const fieldTop=issuerTop+registryBox.height+spacing;
+  const fieldTop=issuerTop+registryBox.height+lineGap;
   const fieldWidth=width*.64;
   const fieldRight=left+fieldWidth;
   const riseStart=left+issuerWidth+spacing;
@@ -195,7 +224,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const termBox=capitals(termSize);
   const valueX=termsX+termsWidth-Math.max(...terms.map(([,value])=>measure(value,termSize,true,p.titleWeight)));
   terms.forEach(([key,value],i)=>{
-    const y=issuerTop+termBox.ascent+i*(termBox.height+spacing);
+    const y=issuerTop+termBox.ascent+i*(termBox.height+lineGap);
     out.push(`<text x="${valueX-spacing}" y="${y}" text-anchor="end" font-family="StudioHeading" font-weight="${p.titleWeight}" font-size="${termSize}" fill="${light}">${escapeXML(key)}:</text>`);
     label(value,valueX,y,termSize,termsWidth,light,true);
   });
@@ -207,7 +236,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const caps=capitals(insertSize);
   const registryEnd=fieldBottom+dividerGap;
   rail(registryEnd,'RPA > ENTERPRISE REGISTRY > TRAIT DECLARATION',740);
-  const bandTop=registryEnd+dividerGap, bandBottom=bandTop+caps.height+2*spacing;
+  const bandTop=registryEnd+bandOffset, bandBottom=bandTop+caps.height+2*spacing;
   const bandWidth=left+headingUnits*insertSize+inside+cut;
   const split=740+inside+cut+inside;
   function insertBand(topY:number,bottomY:number,fromRight:boolean,width=bandWidth) {
@@ -217,15 +246,15 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     rect(railX-line,topY-spacing,2*line,bottomY-topY+2*spacing,bg);
     path(roundedContour([[outside,topY],[edge-bevel,topY],
       [edge,topY+cut],[edge,bottomY-cut],[edge-bevel,bottomY],
-      [outside,bottomY]],radius,{w:1480,h:2100,b:0}),'none',color?dark:field);
+      [outside,bottomY]],radius,{w:1480,h:2100,b:0}),'none',color?accent:field);
     return fromRight ? edge+inside+cut : margin;
   }
   // Match the visible edge of the capitals to the rail, excluding font side bearings.
-  function bandTitle(text:string,y:number,onRight=false,size=insertSize,fill=ink) {
+  function bandTitle(text:string,y:number,onRight=false,size=insertSize,fill=color?'#000000':ink) {
     const metrics=measure.ink?.(text,size,p.titleWeight);
     const width=metrics?.width??measure(text,size,true,p.titleWeight);
     const x=(onRight ? right-width : margin)+(metrics?.left??0);
-    label(text,x,y,size,bandWidth,fill,true);
+    label(text,x,y,size,Math.max(width,measure(text,size,true,p.titleWeight)),fill,true);
   }
   headings.forEach((text,i)=>{
     insertBand(bandTop,bandBottom,i===1);
@@ -259,8 +288,8 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const noteRightEdge=right-pad-codeInset;
   const warningLeft=firstColumn+bracket+nameGap+measure('EXPLORATION',traitSize,true,p.titleWeight)+wordSpace+iconSize+inside;
   const noteSize=Math.min(smallText,...warning.map(text=>(noteRightEdge-warningLeft)*100/measure(text,100,false,700)));
-  const noteStep=noteSize*1.16;
   const noteInk=measure.bodyInk?.('HEIO',noteSize,700)??{ascent:noteSize*.7,descent:0};
+  const noteStep=lineStep(noteInk.ascent+noteInk.descent,noteSize*1.16);
   const captionHeight=noteInk.ascent+noteStep+noteInk.descent;
   function captionPair(lines:string[],x:number,y:number,width:number,align:'left'|'right') {
     lines.forEach((value,i)=>{
@@ -279,7 +308,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     fingerprint,termsX,noteBottom-captionHeight,left+width-termsX,'right');
   const recordSize=Math.min(body*.65,20.5);
   const recordBox=capitals(recordSize);
-  const linePitch=recordBox.height+pad;
+  const linePitch=recordBox.height+pad*leadingScale;
   const noticeY=contentTop+entries.length*linePitch+noteInk.ascent;
   const noteBottomEdge=noticeY+noteStep;
   const recordHeight=noteBottomEdge+noteInk.descent-contentTop-2*logoInset;
@@ -312,14 +341,15 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   conditions.forEach((text,i)=>label(text,detailsX,noticeY+i*noteStep,noteSize,detailsWidth,light));
 
   const paired=traits.filter(trait=>trait!=='Exploration');
-  const optionHeight=(recordHeight+2*logoInset-32-line)/2;
+  const optionHeight=(recordHeight+2*logoInset-32-line)/2-5; // Tighten each row gap by 0.5 mm.
   const designationWidth=firstColumn-split-inside;
   const designationSize=Math.min(16,designationWidth*100/measure('DESIGNATIONS*',100,true,p.titleWeight));
+  const designationStep=lineStep(capitals(designationSize).height,17);
   ['TWO (2) TRAIT','DESIGNATIONS*','under limited [A3]','license tier'].forEach((text,i)=>{
     const heading=i<2;
     const size=heading?designationSize:15;
     const textWidth=Math.min(designationWidth,measure(text,size,heading,heading?p.titleWeight:700));
-    label(text,firstColumn-inside-textWidth,contentTop+13+17*i,size,textWidth,light,heading);
+    label(text,firstColumn-inside-textWidth,contentTop+13+designationStep*i,size,textWidth,light,heading);
   });
   function markCross(x:number,cy:number,stroke=accent) {
     const center=x+bracket/2;
@@ -350,24 +380,18 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     label(name,nameX,cy-traitCaps.height/2+traitCaps.ascent,traitSize,labelWidth,ink,true);
     image(assets.icons[trait],iconX,cy-(iy+ih/2)*scale,420*scale,!color);
   });
+  // This note sits below SCN_B and can use the full rail width.
   warning.forEach((text,i)=>{
     const y=noteBottomEdge-(warning.length-1-i)*noteStep;
-    out.push(`<text x="${noteRightEdge}" y="${y}" text-anchor="end" font-family="StudioBody" font-weight="700" font-size="${noteSize}" fill="${light}">${escapeXML(text)}</text>`);
+    out.push(`<text x="${right-pad}" y="${y}" text-anchor="end" font-family="StudioBody" font-weight="700" font-size="${noteSize}" fill="${light}">${escapeXML(text)}</text>`);
   });
-  const authority='ISSUED UNDER AUTHORITY OF';
-  const captionSize=Math.min(registrySize*.8,(right-logoLeft-2*pad)*100/measure(authority,100,true,p.titleWeight));
-  const caption=capitals(captionSize);
-  label(authority,logoLeft+pad,top+caption.ascent,captionSize,right-logoLeft-2*pad,light,true);
-  const logoTop=top+caption.height+spacing;
-  const logoSize=fieldBottom-logoTop;
-  image(logos.rpa,(logoLeft+right-logoSize)/2,logoTop,logoSize,false,color?'invert(1) brightness(.33)':'invert(.33)');
   const licenseRail='RPA > CONDITIONAL LICENSE > TRANSFER PROHIBITED';
   rail(headerEnd,licenseRail,1480*.48);
-  const upgradeTop=headerEnd+dividerGap;
-  const subtitleTop=upgradeTop+spacing+caps.height+spacing;
+  const upgradeTop=headerEnd+bandOffset;
+  const subtitleTop=upgradeTop+spacing+caps.height+lineGap;
   const levelText='CUMULATIVE INVESTMENT (IN CREDITS)';
   const levelWidth=148;
-  const nodeWidth=324, halfHeight=37;
+  const nodeWidth=324, halfHeight=37+(lineGap-spacing);
   const upgradeWidth=(1480-nodeWidth)/2-2*inside;
   const levelSpace=upgradeWidth-margin-pad-line/2-inside-levelWidth;
   const levelSize=Math.min(registrySize,levelSpace*100/measure(levelText,100,true,p.titleWeight));
@@ -376,10 +400,12 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   function insertCaption(text:string,railY:number,width:number,onRight=false) {
     const available=width-left-inside-cut;
     const w=Math.min(available,measure(text,noteSize,false,700));
-    label(text,onRight?right-pad-w:left,railY+pad+noteInk.ascent,noteSize,w,light);
+    label(text,onRight?right-pad-w:left,railY+dividerGap+noteInk.ascent,noteSize,w,light);
   }
   insertBand(upgradeTop,upgradeTop+caps.height+2*spacing,false,upgradeWidth);
   bandTitle('CHARTER UPGRADES',upgradeTop+spacing+caps.ascent);
+  insertCaption('LOREM IPSUM DOLOR SIT AMET, CONSECTETUR ADIPISCING ELIT, SED DO EIUSMOD TEMPOR INCIDIDUNT',registryEnd,bandWidth);
+  insertCaption('UT ENIM AD MINIM VENIAM, QUIS NOSTRUD EXERCITATION ULLAMCO LABORIS NISI UT ALIQUIP',registryEnd,bandWidth,true);
   const requirement='CHARTER UPGRADES REQUIRE PAYMENT OF THE LISTED COST AND A CONNECTION TO AT LEAST ONE PREVIOUSLY UNLOCKED BENEFIT';
   insertCaption(requirement,headerEnd,upgradeWidth);
   const levelX=right-pad-line/2-levelWidth;
@@ -389,26 +415,33 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   }
   const levelTitleSize=insertSize*.86;
   const levelTitleCaps=capitals(levelTitleSize);
-  const levelTitleY=subtitleTop-spacing-levelTitleCaps.height+levelTitleCaps.ascent;
+  const levelTop=headerEnd+dividerGap+line/2;
+  const levelTitleY=levelTop+line+levelTitleCaps.ascent;
+  const investmentTop=levelTop+line+levelTitleCaps.height+lineGap;
+  const levelBottom=investmentTop+levelCaps.height+line;
+  const cornerLength=2*spacing;
   levelLabel('CHARTER LEVEL',levelTitleY,levelTitleSize,ink);
-  levelLabel(levelText,subtitleTop+levelCaps.ascent,levelSize,light);
-  cornerMarks(levelX,upgradeTop+line/2,levelWidth,upgradeBottom-upgradeTop-line,2*spacing);
+  levelLabel(levelText,investmentTop+levelCaps.ascent,levelSize,light);
+  cornerMarks(levelX,levelTop,levelWidth,levelBottom-levelTop,cornerLength);
   const purchased=new Set(doc.charterUpgrades);
   const total=spent(doc.charterUpgrades);
-  if(total) label(String(total),levelX+levelWidth/2,levelTitleY+levelCaps.height,sub,levelWidth-2*inside,ink,true,true);
+  if(total) label(String(total),levelX+levelWidth/2,(levelTop+levelBottom-capitals(sub).height)/2+capitals(sub).ascent,sub,levelWidth-2*inside,ink,true,true);
   sectionCode('SCN_C',upgradeBottom+inside,1);
-  const graphTop=upgradeBottom+inside+halfHeight;
+  // Reallocate 1 mm to each section's lower gap and 1 mm above the first stakeholder.
+  const extraGap=10;
+  const graphTop=upgradeBottom+inside+halfHeight-3*extraGap;
   const validation=[
     'The Pursuant is encouraged to validate the Charter Upgrades configuration.',
     'The digital Charter application is not a substitute of the present document.',
   ];
-  const validationX=740+nodeWidth/2+2*inside;
-  const validationRight=noteRightEdge-2*inside;
+  const validationX=levelX-spacing-Math.min(levelSpace,measure(levelText,levelSize,true,p.titleWeight));
+  const validationRight=levelX+levelWidth-cornerLength;
+  const validationY=levelBottom+pad;
   const validationWidth=validationRight-validationX;
-  const validationHeight=2*halfHeight-spacing-noteInk.ascent-noteStep-noteInk.descent;
+  const validationHeight=2*halfHeight-lineGap-captionHeight;
   const validationHash=stripHash(company+'|charter upgrades',validationWidth);
-  out.push(fingerprintBarcode(validationHash,validationX,upgradeBottom+pad,validationWidth,validationHeight,light,unit));
-  captionPair(validation,validationX,graphTop+halfHeight-pad-captionHeight,validationWidth,'right');
+  out.push(fingerprintBarcode(validationHash,validationX,validationY,validationWidth,validationHeight,light,barcodeScale));
+  captionPair(validation,validationX,validationY+validationHeight+lineGap,validationWidth,'right');
   const tierGap=82, tierPitch=2*halfHeight+tierGap;
   const layout = upgrades.map(u=>({...u, cx: 740+(u.x-450)*1.52, cy: graphTop+u.tier*tierPitch}));
   // Space arrivals left-to-right, then route each source as a single tree.
@@ -448,46 +481,56 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     out.push('</g>');
   }
   const copyWidth=nodeWidth-2*inside-bracket-spacing;
-  const nameSize=Math.min(body,18);
-  const detailSize=Math.min(body*.48,14);
-  const nameHeight=capitals(nameSize).height;
+  const nameSize=Math.min(body,20);
+  const detailSize=Math.min(body*.54,16);
+  const tracking=.055;
   const detailHeight=measure.bodyInk?.('HEIO',detailSize,700)?.ascent??detailSize*.7;
-  const detailPitch=detailHeight+spacing;
-  function benefitBox(cx:number,cy:number,active:boolean) {
+  function benefitBox(cx:number,cy:number,active:boolean,name:string,description:string) {
     const x=cx-nodeWidth/2;
     const text=printing?'#000000':active?style.palettes.print.text:ink;
     const fill=printing?(active?field:'#ffffff'):active?accent:color?dark:bg;
     panel(x,cy-halfHeight,nodeWidth,2*halfHeight,fill,printing?'#000000':color?'none':light,printing?line/2:line);
-    const bracketX=x+nodeWidth-inside-bracket;
-    checkBrackets(bracketX,cy,text);
-    if(active) markCross(bracketX,cy,text);
-    return {text,detail:printing||active?text:light};
-  }
-  for(const {id,name,description,cx,cy,tier,cost} of layout) {
-    const x=cx-nodeWidth/2;
-    const lines:string[]=[];
-    for(const word of description.split(' ')) {
-      const last=lines.length-1;
-      if(last<0 || measure(lines[last]+' '+word,detailSize,false,700)>copyWidth) lines.push(word);
-      else lines[last]+=' '+word;
-    }
+    const checkScale=.8;
+    const bracketX=x+nodeWidth-inside-bracket*checkScale;
     const heading=name.toUpperCase();
-    const fittedSize=Math.min(nameSize,copyWidth*100/measure(heading,100,true,p.titleWeight));
-    const baseline=cy+(capitals(fittedSize).height-lines.length*detailPitch)/2;
+    const titleWidth=nodeWidth-2*inside;
+    const size=Math.min(nameSize,titleWidth/(measure(heading,100,true,p.titleWeight)/100+heading.length*tracking));
+    const titleY=cy-halfHeight+pad+spacing+capitals(size).ascent;
+    const checkY=cy+halfHeight-pad-16;
+    out.push(`<text x="${x+inside}" y="${titleY}" font-family="StudioHeading" font-weight="${p.titleWeight}" font-size="${size}" letter-spacing="${size*tracking}" fill="${text}">${escapeXML(heading)}</text>`);
+    label(description,x+inside,checkY+detailHeight/2,detailSize,copyWidth,active?text:light);
+    out.push(`<g transform="translate(${bracketX} ${checkY}) scale(${checkScale})">`);
+    checkBrackets(0,0,text);
+    if(active) markCross(0,0,text);
+    out.push('</g>');
+  }
+  // Compact copy for the A5 sheet. The workbench retains the full descriptions.
+  const shortDescriptions:Partial<Record<string,string>>={
+    habitat:'Capital Ship crew and operations.',
+    storage:'Onboard manufacturing and storage.',
+    ordnance:'Offensive/defensive Torpedo Systems.',
+    fire:'Heavy turrets, Systems, Platforms.',
+  };
+  for(const {id,name,description,cx,cy,tier,cost} of layout) {
     out.push(`<g data-upgrade="${id}">`);
-    const {text,detail}=benefitBox(cx,cy,purchased.has(id));
-    label(heading,x+inside,baseline,fittedSize,copyWidth,text,true);
-    lines.forEach((value,i)=>label(value,x+inside,baseline+(i+1)*detailPitch,detailSize,copyWidth,detail));
+    benefitBox(cx,cy,purchased.has(id),charterUpgradeTitle({id,name}),shortDescriptions[id]??description);
     out.push('</g>');
     if(tier && layout.find(u=>u.tier===tier)?.id===id) {
       label(`C.${tier} - ${cost} credits`,left,cy-halfHeight-inside,recordSize,205,light);
     }
   }
-  const reputationTop=Math.max(...layout.map(u=>u.cy))+halfHeight+inside+dividerExtra;
+  const finalTierExtra=20+extraGap;
+  const reputationTop=Math.max(...layout.map(u=>u.cy))+halfHeight+dividerGap+finalTierExtra;
+  const railNote='RPA > CHARTER UPGRADES > CONDITIONAL AUTHORIZATION';
+  const railNoteWidth=measure(railNote,mini,true,p.titleWeight);
+  out.push(`<g transform="translate(${right} ${(headerEnd+reputationTop)/2}) rotate(90)">`);
+  rect(-railNoteWidth/2-spacing,-line,railNoteWidth+2*spacing,2*line,bg);
+  label(railNote,0,mini*.35,mini,railNoteWidth,light,true,true);
+  out.push('</g>');
   rail(reputationTop,licenseRail,1480*.68);
   const reputationTitle='STAKEHOLDERS REPUTATION';
   const reputationWidth=left+measure(reputationTitle,insertSize,true,p.titleWeight)+inside+cut;
-  const reputationBand=reputationTop+dividerGap;
+  const reputationBand=reputationTop+bandOffset;
   const reputationBottom=reputationBand+caps.height+2*spacing;
   insertBand(reputationBand,reputationBottom,true,reputationWidth);
   bandTitle(reputationTitle,reputationBand+spacing+caps.ascent,true);
@@ -496,8 +539,8 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
     'Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
   ];
-  badgeCaption(placeholder,corporateHash,left,reputationTop+pad,1480-reputationWidth-left-inside,'left');
-  sectionCode('SCN_D',reputationBottom+inside,0);
+  badgeCaption(placeholder,corporateHash,left,reputationTop+dividerGap,1480-reputationWidth-left-inside,'left');
+  sectionCode('SCN_D',reputationBottom,0);
   // Use the same four columns as the last upgrade tier.
   const lastTier=Math.max(...layout.map(u=>u.tier));
   const columns=layout.filter(u=>u.tier===lastTier).map(u=>u.cx).sort((a,b)=>a-b);
@@ -505,15 +548,16 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const scoreHeight=upgradeBottom-upgradeTop;
   const stakeholderSize=Math.min(sub,25,...stakeholders.map(name=>nodeWidth*100/measure(name.toUpperCase(),100,true,p.titleWeight)));
   const nameCaps=capitals(stakeholderSize);
-  const headerHeight=nameCaps.height+spacing+scoreHeight;
+  const headerHeight=nameCaps.height+lineGap+scoreHeight;
   const scoreX=x+scoreHeight+spacing;
-  const scoreWidth=x+nodeWidth-inside-bracket-scoreX;
+  const scoreWidth=(x+nodeWidth-inside-bracket-scoreX)*.8;
   const suffix='/ 10', suffixWidth=measure(suffix,sub,true,p.titleWeight);
   const rowHeight=Math.max(headerHeight,2*halfHeight), rowGap=2*inside+pad;
+  const stakeholderTop=reputationBottom+inside+extraGap;
   stakeholders.forEach((name,i)=>{
-    const cy=reputationBottom+inside+rowHeight/2+i*(rowHeight+rowGap);
+    const cy=stakeholderTop+rowHeight/2+i*(rowHeight+rowGap);
     const namesTop=cy-headerHeight/2;
-    const scoreTop=namesTop+nameCaps.height+spacing;
+    const scoreTop=namesTop+nameCaps.height+lineGap;
     const {points,rewards}=doc.charterReputation[i];
     image(logos.stakeholders[i],x,scoreTop,scoreHeight,color);
     label(name.toUpperCase(),x,namesTop+nameCaps.ascent,stakeholderSize,nodeWidth,ink,true);
@@ -527,13 +571,116 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
       const cx=columns[j+1];
       if(j>0) connector(`M${columns[j]+nodeWidth/2} ${cy}H${cx-nodeWidth/2}`,points>=rewardSteps[j-1]);
       out.push(`<g data-reward="${i}-${step}" data-active="${active}">`);
-      const {text,detail}=benefitBox(cx,cy,active);
-      const tx=cx-nodeWidth/2+inside, baseline=cy+(nameHeight-detailPitch)/2;
-      label(rewards[j].trim().toUpperCase()||'UNDEFINED',tx,baseline,nameSize,copyWidth,text,true);
-      label(`${step} REPUTATION`,tx,baseline+detailPitch,detailSize,copyWidth,detail);
+      benefitBox(cx,cy,active,rewards[j].trim()||'UNDEFINED',`${step} REPUTATION`);
       out.push('</g>');
     });
   });
-  rail(bottom,'FULL SPECTRUM OVERDRIVE   //   PURSUANT COPY    +    01 / 01');
+  const closingTop=stakeholderTop+stakeholders.length*rowHeight+(stakeholders.length-1)*rowGap+dividerGap+finalTierExtra;
+  rail(closingTop,licenseRail,1480*.45);
+  const dividerX=margin+.6*(right-margin)-inside;
+  path(`M${dividerX} ${closingTop}V2100`);
+  const resultsTitle='CUMULATIVE OPERATIONAL RESULTS';
+  const resultsWidth=left+measure(resultsTitle,insertSize,true,p.titleWeight)+inside+cut;
+  const resultsTop=closingTop+bandOffset;
+  const resultsBottom=resultsTop+caps.height+2*spacing;
+  insertBand(resultsTop,resultsBottom,false,resultsWidth);
+  insertCaption('LOREM IPSUM DOLOR SIT AMET, CONSECTETUR ADIPISCING ELIT, SED DO EIUSMOD TEMPOR INCIDIDUNT',closingTop,resultsWidth);
+  bandTitle(resultsTitle,resultsTop+spacing+caps.ascent);
+  sectionCode('SCN_E',resultsBottom+inside,0);
+  const counterLeft=margin+1.5*inside;
+  const counterColumn=(dividerX-margin-3*inside)/charterTotals.length;
+  const counterSize=Math.min(recordSize,...charterTotals.map(([,title])=>
+    (counterColumn-2*inside)*100/measure(title.toUpperCase(),100,true,p.titleWeight)));
+  const counterHeight=scoreHeight+inside;
+  const filingY=bottom-dividerGap-captionHeight;
+  const counterTop=(resultsBottom+filingY-counterHeight-capitals(counterSize).height-lineGap)/2;
+  const counterY=counterTop+capitals(counterSize).height+lineGap;
+  charterTotals.forEach(([key,title],i)=>{
+    const center=counterLeft+counterColumn*(i+.5);
+    label(title.toUpperCase(),center,counterTop+capitals(counterSize).ascent,counterSize,counterColumn-2*inside,ink,true,true);
+    cornerMarks(center-scoreWidth/2,counterY,scoreWidth,counterHeight,2*spacing);
+    label(doc.charterClosing[key],center,counterY+(counterHeight-capitals(sub).height)/2+capitals(sub).ascent,sub,scoreWidth-2*inside,ink,true,true);
+  });
+  const secondPairX=left+badges.width+badges.gap;
+  out.push(badges.render(left,filingY+(captionHeight-badges.height)/2,fingerprint));
+  badgeCaption([
+    'THE RPA RETAINS A COPY OF ALL FILED RETURNS UNDER THE PURSUANT’S CORPORATE HASH.',
+    'IN THE EVENT OF A DISCREPANCY, THE OUTER SYSTEM REGISTRY RECORD SHALL PREVAIL.',
+  ],corporateHash,secondPairX,filingY,dividerX-secondPairX-inside,'left');
+  // The issuing officer belongs to the form, independent of the player's record.
+  const officeTop=closingTop+inside+lineGap;
+  const officerSize=15;
+  const officerCaps=capitals(officerSize);
+  const restriction='FOR OFFICIAL USE ONLY';
+  const stripInset=pad;
+  const stripLength=bottom-closingTop-2*stripInset;
+  const warningSize=Math.min(15,(stripLength-2*spacing)*.7*100/measure(restriction,100,false,700));
+  const warningInk=measure.bodyInk?.('HEIO',warningSize,700)??{ascent:warningSize*.7,descent:0};
+  const stripWidth=warningInk.ascent+warningInk.descent;
+  const textSpace=measure(restriction,warningSize,false,700);
+  const stripeLength=(stripLength-textSpace)/2-spacing/2;
+  function officialUseStrip(x:number) {
+    out.push(`<g data-office-strip="true" transform="translate(${x+stripWidth} ${closingTop+stripInset}) rotate(90)">`);
+    // Three diagonal gaps leave both ends of the band square and solid.
+    const pitch=stripeLength/4;
+    const slant=Math.min(stripWidth*.55,pitch*.55);
+    for(const start of [0,stripLength-stripeLength]) {
+      for(let i=0;i<4;i++) {
+        const a=start+i*pitch, b=a+pitch;
+        const leftEdge=i?a+pitch/4:a;
+        const rightEdge=i===3?b:b-pitch/4;
+        const l=i?slant/2:0, r=i===3?0:slant/2;
+        path(`M${leftEdge+l} 0H${rightEdge+r}L${rightEdge-r} ${stripWidth}H${leftEdge-l}Z`,'none',light);
+      }
+    }
+    label(restriction,stripLength/2,warningInk.ascent,warningSize,textSpace,light,false,true);
+    out.push('</g>');
+  }
+  officialUseStrip(dividerX+stripInset);
+  officialUseStrip(right-stripInset-stripWidth);
+  const signatureX=dividerX+stripInset+stripWidth+inside;
+  const signatureWidth=right-dividerX-2*(stripInset+stripWidth+inside);
+  label('> AUTHORIZING OFFICER’S SIGNATURE <',signatureX+signatureWidth/2,officeTop+recordBox.ascent,recordSize,signatureWidth,light,true,true);
+  const sealSize=scoreHeight+pad;
+  const signatureY=bottom-stripInset-sealSize-spacing;
+  path(`M${signatureX} ${signatureY}h${signatureWidth}`,light,'none',line/2);
+  const roleTop=signatureY+spacing;
+  const officerWidth=signatureWidth-sealSize-spacing;
+  label('RPA ASSISTANT TO THE REGIONAL MANAGER',signatureX,roleTop+officerCaps.ascent,officerSize,officerWidth,light,true);
+  const officerName='Iain M Slartibartfast';
+  const officerNameSize=officerSize*.92;
+  const nameAscent=measure.bodyInk?.(officerName,officerNameSize,700)?.ascent??officerNameSize*.7;
+  const officerBaseline=roleTop+officerCaps.height+spacing*.75+nameAscent;
+  label(officerName,signatureX,officerBaseline,officerNameSize,officerWidth,light);
+  // Use the scan's inverse luminance as ink coverage, preserving the pen texture.
+  const signatureTop=officeTop+recordBox.height;
+  const signatureBleed=inside+lineGap;
+  const originalHeight=signatureY-signatureTop-line/2;
+  const signatureHeight=originalHeight*1.2;
+  const signatureImageY=signatureTop+signatureBleed-(signatureHeight-originalHeight)/2;
+  const signatureFilter='rpa-signature-'+doc.mode;
+  out.push(`<defs><filter id="${signatureFilter}" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.2126 -.7152 -.0722 1 0" result="coverage"/>
+    <feFlood flood-color="${light}"/>
+    <feComposite in2="coverage" operator="in"/>
+  </filter></defs>
+  <image href="${escapeXML(logos.signature)}" x="${signatureX}" y="${signatureImageY}" width="${signatureWidth}"
+    height="${signatureHeight}" preserveAspectRatio="xMidYMax meet" filter="url(#${signatureFilter})"/>`);
+  captionPair([
+    'RPA > OFFICE OF THE REGIONAL MANAGER',
+    'OUTER SYSTEM REGISTRY > THEMIS PERI-ATMOSPHERIC ZONE',
+  ],signatureX,bottom-stripInset-captionHeight,officerWidth,'right');
+  rpaLogo(signatureX+signatureWidth-sealSize,bottom-stripInset-sealSize,sealSize);
+  rail(bottom,licenseRail);
+  // Interrupt the lower rail so the officer's fingerprint bleeds to the trim edge.
+  const officerHash=titleFingerprint(officerName);
+  const nameWidth=measure(officerName,officerNameSize,false,700);
+  const officerBarWidth=1.5*nameWidth;
+  const officerScale=nameWidth/(officerHash.length*4+6);
+  const officerBarTop=officerBaseline+spacing;
+  rect(signatureX-spacing,bottom-line,officerBarWidth+2*spacing,2*line,bg);
+  out.push(`<g data-officer-barcode="${officerHash}">`,
+    fingerprintBarcode(officerHash,signatureX,officerBarTop,officerBarWidth,2100-officerBarTop,light,officerScale),'</g>');
+  for(const y of [closingTop,bottom]) out.push(frameCross(dividerX,y,p.cross*unit,p.crossGap*unit,line,bg,light));
   return out.join('')+'</svg>';
 }
