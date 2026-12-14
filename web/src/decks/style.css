@@ -52,3 +52,23 @@ body[data-studio-print] .deck-app>*:has(.desktop-style) { display:block!importan
 /* Undo sheet packing rotation only on screen; export SVGs stay portrait. */
 .sheet-preview-upright{position:relative}
 .sheet-preview-upright>svg{position:absolute;top:100%;left:0;width:var(--sheet-portrait-width);height:auto;transform:rotate(-90deg);transform-origin:top left}
+
+.charter-workspace{display:flex;flex-direction:column;flex:1;min-height:0}
+.charter-scroll{flex:1;overflow:auto;padding:14px;container-type:size}
+.charter-scroll .sheet-preview{margin:auto;max-width:none}
+.charter-workspace .sheet-toolbar{padding:12px 18px;gap:16px}
+
+.charter-layout{display:grid;grid-template-columns:min(310px,32%) minmax(0,1fr);flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+.charter-layout .check{display:flex;align-items:center;gap:8px;margin:8px 0}
+.charter-layout .check input{width:auto}
+.charter-layout .card-editor input:not([type=checkbox]){width:100%;box-sizing:border-box}
+@media(max-width:680px){
+  .charter-layout{display:flex;flex-direction:column}
+  .charter-layout .deck-sidebar{max-height:25vh}
+  .charter-layout .check{display:inline-flex;margin-right:10px}
+}
+
+.charter-layout fieldset{padding:10px;min-width:0}
+.charter-layout legend{padding:0 5px}
+.charter-layout input[type=file]{font-size:11px;padding:5px}
+.charter-layout .card-editor label:not(.check){display:grid;gap:4px;margin:8px 0}

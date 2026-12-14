@@ -1,3 +1,7 @@
+import { renderCharter } from '../src/decks/charter/render';
+import { upgrades } from '../src/charter/upgrades.json';
+import { traits } from '../src/studio/model';
+
 import assert from 'node:assert/strict';
 import { syncSquadronArtwork, imagePlacementKeys, createCard, createDocument, cardDesign, cleanStyle, documentSchema, deckTypes } from '../src/decks/model';
 import { sheetGeometry, renderSheets } from '../src/decks/sheets';
@@ -74,7 +78,6 @@ for (const layout of ['character', 'objective', 'overdrive', 'squadron'] as cons
 }
 doc.decks.character.cards = [];
 assert.equal(renderSheets(doc, 'character', { icons: {}, css: '' }, () => 1, () => '').pages.length, 0);
-console.log('Deck checks passed: documents, styles, linked artwork, IDs, A4/Letter capacity, rotation, bleed, external crop marks and pagination.');
 
 // Older documents acquire the new deck without replacing existing cards.
 const oldDocument = JSON.parse(JSON.stringify(doc));
@@ -161,3 +164,78 @@ const excessiveCrop=structuredClone(croppedDocument); excessiveCrop.bleed=5; exc
 assert.ok(renderSquadrons(excessiveCrop).warnings.some(w=>w.includes('crop cuts into a card')));
 excessiveCrop.bleed=3;
 assert.ok(!renderSquadrons(excessiveCrop).warnings.some(w=>w.includes('crop cuts into a card')));
+
+const charterDoc = documentSchema.parse({ ...doc, charterCompany: undefined });
+assert.equal(charterDoc.charterCompany, '');
+assert.deepEqual(documentSchema.parse({...doc, charterTraits:undefined}).charterTraits,[]);
+assert.ok(!documentSchema.safeParse({...doc, charterTraits:traits.slice(0,3)}).success);
+charterDoc.charterTraits=['Science','Exploration'];
+charterDoc.charterCompany = 'A & B <Co>';
+const icons = Object.fromEntries(traits.map(name=>[name,'icon']));
+const qrPreview = (charterUrl:string) => renderCharter({...charterDoc, charterUrl}, { icons, css:'' }, {rpa:'logo', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
+assert.equal(documentSchema.parse({...doc, charterUrl:undefined}).charterUrl,'https://thelazyone.github.io/Overdrive-sheets/overdrive/');
+assert.match(qrPreview('https://example.org/?a=1&b=2'), /href="https:\/\/example.org\/\?a=1&amp;b=2"/);
+assert.doesNotMatch(qrPreview('javascript:alert(1)'), /<a href=/);
+assert.deepEqual(charterDoc.charterUpgrades,['basic']);
+assert.ok(!documentSchema.safeParse({...charterDoc,charterUpgrades:['basic','habitat']}).success);
+const filled=documentSchema.parse({...charterDoc,mode:'color',charterUpgrades:['basic','tonnage','habitat']});
+filled.charterReputation[0].points=6;
+filled.charterReputation[0].rewards[0]='A & B';
+const preview=renderCharter(filled,{icons,css:''},{rpa:'logo',stakeholders:['a','b','c']},(text,size)=>text.length*size*.55);
+const palette=filled.decks.character.style.palettes.color;
+assert.ok(preview.split('data-stem="tonnage"')[1].split('</g>')[0].includes('stroke="'+palette.accent+'"'));
+assert.ok(preview.split('data-stem="escorting"')[1].split('</g>')[0].includes('stroke="'+palette.light+'"'));
+assert.equal([...preview.matchAll(/data-active="true"/g)].length,2);
+assert.ok(preview.includes('>A &amp; B</text>'));
+assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(filled))).charterReputation,filled.charterReputation);
+for (const mode of ['print','color','low-color'] as const) {
+  charterDoc.mode = mode;
+  const svg = renderCharter(charterDoc, { icons, css:'' }, {rpa:'logo', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
+  assert.match(svg,/width="148mm" height="210mm"/);
+  assert.match(svg,/data-short-hash="true"[^>]*>#[0-9]{7}<\/text>/);
+  const badgeSizes=[...svg.matchAll(/<rect [^>]*width="([^"]+)" height="([^"]+)" [^>]*data-decoration-box=/g)];
+  assert.equal(badgeSizes.length,4);
+  assert.equal(new Set(badgeSizes.map(m=>m[1]+'x'+m[2])).size,1);
+  const captions=[...svg.matchAll(/<text [^>]*font-family="([^"]+)" font-weight="([^"]+)" font-size="([^"]+)"[^>]*>(VALID FOR OPERATIONS|LOREM IPSUM|THE PURSUANT IS|THE DIGITAL CHARTER)/g)];
+  assert.equal(captions.length,4);
+  assert.equal(new Set(captions.map(m=>m.slice(1,4).join('/'))).size,1);
+  const hash=svg.match(/data-title-barcode="([0-9a-f]+)"/)![1];
+  const blocks=hash.match(/.{16}/g)!;
+  assert.ok(blocks.length>3);
+  assert.equal(new Set(blocks).size,blocks.length,'Company barcode must not tile a 64-bit fingerprint');
+  assert.ok(renderCharter(charterDoc,{ icons, css:'' },{rpa:'logo',stakeholders:['a','b','c']},(text,size)=>text.length*size*.55).includes(hash));
+  assert.deepEqual([...svg.matchAll(/data-trait="([^"]+)"/g)].map(m=>m[1]),['Exploration','Science']);
+  assert.match(svg,/A &amp; B &lt;Co&gt;/);
+  const targets=new Map<string,number>();
+  for(const [,parent,children,d,stroke] of svg.matchAll(/data-stem="([^"]+)" data-children="([^"]+)"><path d="([^"]+)" stroke="([^"]+)"/g)) {
+    if(mode==='print') assert.equal(stroke,'#000000');
+    if(mode==='color' && parent==='basic') assert.equal(stroke,palette.accent);
+    const branches=d.split('M').filter(Boolean);
+    const ids=children.split(' ');
+    if(ids.length>1) branches.shift();
+    assert.equal(branches.length,ids.length);
+    ids.forEach((id,i)=>{
+      const branch=branches[i];
+      if(upgrades.find(u=>u.id===parent)!.x===upgrades.find(u=>u.id===id)!.x) assert.doesNotMatch(branch,/A/);
+      else assert.match(branch,/A/);
+      targets.set(parent+'-'+id,Number(branch.match(/L([0-9.]+) [0-9.]+$/)![1]));
+    });
+  }
+  assert.deepEqual([...targets.keys()].sort(),upgrades.flatMap(u=>u.parents.map(id=>id+'-'+u.id)).sort());
+  for (const u of upgrades) {
+    const arrivals = u.parents.map(id=>targets.get(id+'-'+u.id));
+    assert.equal(new Set(arrivals).size, u.parents.length, `${u.name} needs distinct incoming lines`);
+    const node = svg.split(`data-upgrade="${u.id}">`)[1].split('</g>')[0];
+    const copy = [...node.matchAll(/<text [^>]*>([^<]+)<\/text>/g)].map(m=>m[1]);
+    assert.equal(copy.join(' '), u.name.toUpperCase()+' '+u.description);
+    assert.match(node,/v32h7M.*v32h-7/);
+  }
+  assert.equal([...svg.matchAll(/data-reward="/g)].length,9);
+  assert.ok(!svg.includes('data-active="true"'));
+  assert.equal([...svg.matchAll(/>UNDEFINED<\/text>/g)].length,9);
+  assert.equal([...svg.matchAll(/>\/ 10<\/text>/g)].length,3);
+  for (const trait of traits) assert.ok(svg.includes('>'+trait.toUpperCase()+'</text>'));
+  assert.doesNotMatch(svg,/NaN|undefined/);
+}
+
+console.log('Deck checks passed: A5 charter, documents, styles, linked artwork, IDs, A4/Letter capacity, rotation, bleed, external crop marks and pagination.');

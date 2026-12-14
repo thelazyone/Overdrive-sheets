@@ -1,3 +1,5 @@
+import { Charter, insignia } from './charter/Charter';
+import { renderCharter } from './charter/render';
 import { namespaceSvg } from '../studio/svg-output';
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Studio } from '../studio/App';
@@ -18,8 +20,9 @@ const WORKSPACE_STORAGE = 'overdrive-decks-workspace-v1';
 function localWorkspace(): WorkspacePreferences {
   let saved: Partial<WorkspacePreferences> = {};
   try { saved = JSON.parse(localStorage.getItem(WORKSPACE_STORAGE) || '{}') || {}; } catch { /* Storage may be unavailable or contain an old invalid draft. */ }
+  if (!desktop && location.hash === '#charter') saved.tab = 'charter';
   return {
-    tab: saved.tab === 'style' ? 'style' : 'decks',
+    tab: saved.tab === 'style' || saved.tab === 'charter' ? saved.tab : 'decks',
     type: deckTypes.includes(saved.type as DeckType) ? saved.type as DeckType : 'character',
     previewMode: saved.previewMode === 'card' ? 'card' : 'sheet',
     consoleStyle: saved.consoleStyle === true,
@@ -29,7 +32,7 @@ function localWorkspace(): WorkspacePreferences {
 export function DeckApp() {
   const rememberedWorkspace = localWorkspace();
   const [doc, setDoc] = createSignal<DeckDocument>(createDocument());
-  const [tab, setTab] = createSignal<'style' | 'decks'>(rememberedWorkspace.tab);
+  const [tab, setTab] = createSignal<WorkspacePreferences['tab']>(rememberedWorkspace.tab);
   const [consoleStyle, setConsoleStyle] = createSignal(rememberedWorkspace.consoleStyle);
   const [type, setType] = createSignal<DeckType>(rememberedWorkspace.type);
   const [expanded, setExpanded] = createSignal<string>();
@@ -170,10 +173,12 @@ export function DeckApp() {
   const previewPending = () => renderDocument() !== doc();
   const selectedId = createMemo(() => selectedCard()?.id);
   const renderSelectedCard = createMemo(() => renderDocument().decks[type()].cards.find(card => card.id === selectedId()));
-  const sheets = createMemo(() => assets() ? renderSheets(renderDocument(), type(), assets()!, measure, resolveArtwork) : undefined);
+  const isCharter = () => tab() === 'charter';
+  const charter = createMemo(() => isCharter() && assets() ? renderCharter(renderDocument(), assets()!, insignia, measure) : '');
+  const sheets = createMemo(() => !isCharter() && assets() ? renderSheets(renderDocument(), type(), assets()!, measure, resolveArtwork) : undefined);
   const singleCard = createMemo(() => {
     const card = renderSelectedCard();
-    if (!assets() || !card || previewMode() !== 'card') return undefined;
+    if (isCharter() || !assets() || !card || previewMode() !== 'card') return undefined;
     const snapshot = renderDocument();
     const design = cardDesign(type(), snapshot.decks[type()].style, card, showsArtwork(type(), snapshot.mode) ? resolveArtwork(card) : '');
     design.mode = snapshot.mode;
@@ -226,10 +231,23 @@ export function DeckApp() {
       <button disabled={!desktop || busy()} onClick={() => save()}>Save</button>
       <button disabled={!desktop || busy()} onClick={() => save(true)}>Save as</button>
       <span class="document-name" title={file()}>{file().split(/[\\/]/).pop()}{dirty() ? ' •' : ''}</span>
-      <nav aria-label="Workspace"><button aria-pressed={tab() === 'style'} onClick={() => setTab('style')}>Style Builder</button><button aria-pressed={tab() === 'decks'} onClick={() => { setConsoleStyle(false); setTab('decks'); }}>Deck Builder</button></nav>
+      <nav aria-label="Workspace"><button aria-pressed={tab() === 'style'} onClick={() => setTab('style')}>Style Builder</button><button aria-pressed={tab() !== 'style'} onClick={() => { setConsoleStyle(false); setTab('decks'); }}>Deck Builder</button></nav>
     </header>
-    <nav class="deck-tabs" aria-label="Card type"><For each={deckTypes}>{layout => <button aria-pressed={!consoleStyle() && type() === layout} onClick={() => { setConsoleStyle(false); setType(layout); setExpanded(undefined); }}>{deckNames[layout]} <span>{doc().decks[layout].cards.length}</span></button>}</For><Show when={tab() === 'style'}><button aria-pressed={consoleStyle()} onClick={() => setConsoleStyle(true)}>Console & systems</button></Show><div class="deck-mode"><button aria-pressed={doc().mode === 'color'} onClick={() => { update(next => { next.mode = 'color'; }); setEpoch(n => n + 1); }}>Full Color</button><button aria-pressed={doc().mode === 'low-color'} onClick={() => { update(next => { next.mode = 'low-color'; }); setEpoch(n => n + 1); }}>Low Color</button><button aria-pressed={doc().mode === 'print'} onClick={() => { update(next => { next.mode = 'print'; }); setEpoch(n => n + 1); }}>Printer-Friendly</button></div></nav>
+    <nav class="deck-tabs" aria-label="Card type"><For each={deckTypes}>{layout => <button aria-pressed={!isCharter() && !consoleStyle() && type() === layout} onClick={() => { if (isCharter()) setTab('decks'); setConsoleStyle(false); setType(layout); setExpanded(undefined); }}>{deckNames[layout]} <span>{doc().decks[layout].cards.length}</span></button>}</For><Show when={tab() !== 'style'}><button aria-pressed={isCharter()} onClick={() => setTab('charter')}>RPA Charter</button></Show><Show when={tab() === 'style'}><button aria-pressed={consoleStyle()} onClick={() => setConsoleStyle(true)}>Console & systems</button></Show><div class="deck-mode"><button aria-pressed={doc().mode === 'color'} onClick={() => { update(next => { next.mode = 'color'; }); setEpoch(n => n + 1); }}>Full Color</button><button aria-pressed={doc().mode === 'low-color'} onClick={() => { update(next => { next.mode = 'low-color'; }); setEpoch(n => n + 1); }}>Low Color</button><button aria-pressed={doc().mode === 'print'} onClick={() => { update(next => { next.mode = 'print'; }); setEpoch(n => n + 1); }}>Printer-Friendly</button></div></nav>
     <Show when={!desktop}><div class="deck-notice">Desktop preview — open the Electron app to save documents and link local artwork.</div></Show>
+    <Show when={isCharter()}>
+      <Charter company={doc().charterCompany} edit={name=>update(next=>{ next.charterCompany=name; })}
+        entity={doc().charterEntity} editEntity={(key,value)=>update(next=>{ next.charterEntity[key]=value; })}
+        url={doc().charterUrl} setUrl={url=>update(next=>{ next.charterUrl=url; })}
+        purchased={doc().charterUpgrades} purchase={ids=>update(next=>{ next.charterUpgrades=ids; })}
+        reputation={doc().charterReputation}
+        setPoints={(i,points)=>update(next=>{ next.charterReputation[i].points=points; })}
+        setReward={(i,j,name)=>update(next=>{ next.charterReputation[i].rewards[j]=name; })}
+        selected={doc().charterTraits} select={values=>update(next=>{ next.charterTraits=values; })}
+        svg={charter()} zoom={sheetZoom()} setZoom={setSheetZoom}
+        disabled={busy() || previewPending() || !charter()} exportPDF={()=>desktop ? void exportPDF() : window.print()}/>
+    </Show>
+    <Show when={!isCharter()}>
     <Show when={tab() === 'style'} fallback={<div class="deck-workspace">
       <aside class="deck-sidebar">
         <div class="deck-card-actions"><Show when={type() === 'character'}><button onClick={() => { update(next => { applyCrewReference(next.decks.character); next.mode='print'; }); setExpanded(undefined); setSelected(undefined); }}>Load crew reference cards</button></Show><button onClick={() => { const card = createCard(type(), deck().style); card.content.title = 'NEW CARD'; if (type() === 'squadron' && deck().cards[0]) card.artwork = structuredClone(deck().cards[0].artwork); update(next => next.decks[type()].cards.push(card)); setExpanded(card.id); }}>New card</button><Show when={undoDelete()}><button onClick={() => { const undo = undoDelete()!; update(next => next.decks[undo.type].cards.splice(undo.index, 0, undo.card)); setUndoDelete(undefined); }}>Undo delete</button></Show></div>
@@ -306,8 +324,9 @@ export function DeckApp() {
     </div>}>
       <Show when={consoleStyle()} fallback={<Show keyed when={`${type()}-${epoch()}`}>{key => { const layout = key.split('-')[0] as DeckType; return <div class="desktop-style"><Studio initialDesign={{ ...doc().decks[layout].style, mode: doc().mode }} lockedLayout={layout} onChange={style => styleChanged(style, layout)}/></div>; }}</Show>}><Show keyed when={`console-${epoch()}`}>{key => <div class="desktop-style" data-preview-key={key}><Studio initialDesign={{ ...doc().consoleStyle, layout: 'console', mode: doc().mode }} lockedLayout="console" onChange={style => { const clean = cleanStyle(style); if (JSON.stringify(clean) !== JSON.stringify(doc().consoleStyle)) update(next => { next.consoleStyle = clean; next.mode = clean.mode; shareGlobalStyle(next, clean); }); }}/></div>}</Show></Show>
     </Show>
+    </Show>
     <footer class="deck-status" role="status">{busy() ? 'Working…' : status() || (dirty() ? 'Unsaved changes' : 'All changes saved')}<span>Artwork stays on your computer</span></footer>
-    <div class="deck-print"><For each={sheets()?.pages || []}>{svg => <div class="deck-print-page" innerHTML={namespaceSvg(svg, "print")}/>}</For></div>
-    <style>{tab() === 'decks' ? `@media print { @page { size: ${sheets()?.geometry.width || 210}mm ${sheets()?.geometry.height || 297}mm; margin: 0; } }` : ''}</style>
+    <div class="deck-print"><For each={isCharter() ? [charter()] : sheets()?.pages || []}>{svg => <div class="deck-print-page" innerHTML={namespaceSvg(svg, "print")}/>}</For></div>
+    <style>{isCharter() ? '@media print { @page { size: 148mm 210mm; margin: 0; } }' : tab() === 'decks' ? `@media print { @page { size: ${sheets()?.geometry.width || 210}mm ${sheets()?.geometry.height || 297}mm; margin: 0; } }` : ''}</style>
   </div></Show>;
 }

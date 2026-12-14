@@ -5,7 +5,7 @@ import { statTextWidth } from './stat-symbols';
 import {shootingSymbol,movementSymbol} from './action-symbols';
 import { CARD_UNIT_MM } from './console-model';
 import { roundedContour, type Point } from './rounded-contour';
-import { DECORATION_BADGE } from './decoration-metrics';
+import { DECORATION_BADGE, numberBadgePair } from './decoration-metrics';
 import { renderConsole } from './console-render';
 import { dimensions, showsArtwork, type Design } from './model';
 import type { Assets } from './assets';
@@ -71,7 +71,23 @@ export function titleFingerprint(title: string): string {
   for (const byte of new TextEncoder().encode(title.normalize('NFC'))) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
   return hash.toString(16).toUpperCase().padStart(16, '0');
 }
-// Visible alpha bounds in the repository's 420×420 trait PNGs.
+
+// One rectangle per continuous ink run avoids seams between modules.
+function barcodeBars(bits: string, x: number, y: number, unit: number, height: number, fill: string) {
+  return Array.from(bits.matchAll(/1+/g), run =>
+    `<rect x="${x + run.index! * unit}" y="${y}" width="${run[0].length * unit}" height="${height}" fill="${fill}" />`
+  ).join('');
+}
+
+/** Fixed-width title bars fit a single hash. Long strips retain two card units per module. */
+export function fingerprintBarcode(hash: string, x: number, y: number, width: number, height: number, fill: string, cardScale?: number) {
+  const payload = [...hash].map(char => parseInt(char, 16).toString(2).padStart(4, '0')).join('');
+  const unit = cardScale ? 2 * cardScale : width / (payload.length + 6);
+  const count = cardScale ? Math.floor(width / unit) : payload.length + 6;
+  if (count < 6 || height <= 0) return '';
+  const bits = '101' + payload.repeat(Math.ceil(count / payload.length)).slice(0, count - 6) + '101';
+  return barcodeBars(bits, cardScale ? x + (width - count * unit) / 2 : x, y, unit, height, fill);
+}
 
 export function contrastText(color: string) {
   const channels = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -100,10 +116,6 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
   const parts: string[] = [];
   const rect = (x: number, y: number, width: number, height: number, fill: string, extra = '') => `<rect x="${x}" y="${y}" width="${Math.max(0, width)}" height="${Math.max(0, height)}" fill="${fill}" ${extra}/>`;
   const line = (x1: number, y1: number, x2: number, y2: number, color = pal.light) => `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${color}" stroke-width="${p.line}"/>`;
-  function barcodeBars(bits: string, x: number, y: number, unit: number, height: number) {
-    // One rectangle per continuous ink run avoids antialiasing seams between modules.
-    for (const run of bits.matchAll(/1+/g)) parts.push(rect(x + run.index! * unit, y, run[0].length * unit, height, pal.dark));
-  }
   function edgeBarcode(value: string, x: number, y: number, width: number, height: number, name: string) {
     if (height <= 0 || width <= 0) return;
     const payload = name === 'traits' ? [...value].map(char => parseInt(char, 16).toString(2).padStart(4, '0')).join('') : [...new TextEncoder().encode(value)].map(byte => byte.toString(2).padStart(8, '0')).join('');
@@ -116,7 +128,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     const bits = '101' + visiblePayload + '101';
     const unit = width / bits.length;
     parts.push(`<g data-edge-barcode="${name}" data-value="${escapeXML(value)}">`);
-    barcodeBars(bits, x, y, unit, height);
+    parts.push(barcodeBars(bits, x, y, unit, height, pal.dark));
     parts.push('</g>');
   }
   function frameCrosses(y: number, omitLeft = false) {
@@ -417,11 +429,7 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
         const hashInk = ink(hashText, hashSize, 700);
         parts.push(`<g data-mobility-barcode="${mobilityHash}"><text data-mobility-hash="true" x="${barcodeX + barcodeWidth / 2}" y="${barcodeY - 3 - hashInk.descent}" text-anchor="middle" fill="${pal.dark}" font-family="StudioHeading" font-weight="700" font-size="${hashSize}">${hashText}</text>`);
         // Match the left edge barcode's 44 units / 22 modules, without scaling bars.
-        const hashUnit = 2;
-        const hashModules = Math.floor(barcodeWidth / hashUnit);
-        const hashPayload = [...mobilityHash].map(char => parseInt(char, 16).toString(2).padStart(4, '0')).join('');
-        const hashBits = '101' + hashPayload.repeat(Math.ceil(hashModules / hashPayload.length)).slice(0, hashModules - 6) + '101';
-        barcodeBars(hashBits, barcodeX + (barcodeWidth - hashBits.length * hashUnit) / 2, barcodeY, hashUnit, m + b);
+        parts.push(fingerprintBarcode(mobilityHash, barcodeX, barcodeY, barcodeWidth, m + b, pal.dark, 1));
         parts.push('</g>');
         const actions = [
           ...(source.attackEnabled ? [{ charged: false, value: source.attackValue, min: source.attackMin, max: source.attackMax, keywords: source.keywords }] : []),
@@ -534,10 +542,8 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const displayHash = formatHash(hashCharacters);
       parts.push(`<text data-short-hash="true" x="${logoX}" y="${hashY}" fill="${pal.dark}" font-family="StudioHeading" font-weight="700" font-size="17" textLength="${logoWidth}" lengthAdjust="spacingAndGlyphs">${displayHash}</text>`);
       if (p.barcode && !isOfficer) {
-        const bits = '101' + [...fingerprint].map(char => parseInt(char, 16).toString(2).padStart(4, '0')).join('') + '101';
-        const unit = logoWidth / bits.length;
         parts.push(`<g data-title-barcode="${fingerprint}">`);
-        barcodeBars(bits, logoX, barcodeY, unit, barcodeHeight);
+        parts.push(fingerprintBarcode(fingerprint, logoX, barcodeY, logoWidth, barcodeHeight, pal.dark));
         parts.push('</g>');
       }
       }
@@ -551,10 +557,11 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
     if (d.layout === 'overdrive' || p.hideFrameAbove) parts.push(rect(m - p.line / 2 - 1, bandBottom, p.line + 2, p.imageMargin + 1, pal.background, 'data-hide-frame-above="true"'));
     parts.push('<g data-left-decoration="true">');
     const codeY = decorationTop;
-    const boxWidth = d.layout === 'overdrive' ? DECORATION_BADGE.width : Math.min(DECORATION_BADGE.width, stripWidth - 8), boxHeight = DECORATION_BADGE.height, boxGap = 7;
+    const boxWidth = d.layout === 'overdrive' ? DECORATION_BADGE.width : Math.min(DECORATION_BADGE.width, stripWidth - 8);
+    const pair = numberBadgePair(1, detailRadius, pal, 'vertical', boxWidth);
     const boxInset = p.line / 2 + 7; // Six clear units plus the box stroke half-width.
     const boxBottom = decorationBottom - boxInset;
-    const boxesTop = boxBottom - 2 * boxHeight - boxGap;
+    const boxesTop = boxBottom - pair.height;
     const codeSpace = Math.max(1, boxesTop - codeY - 10);
     const codeSize = Math.min(26, 26 * codeSpace / Math.max(1, measure(c.code, 26, true, 700)));
     const codeInk = ink(c.code, codeSize);
@@ -582,10 +589,8 @@ export function renderCard(d: Design, assets: Assets, measure: Measure, prefix =
       const smallX = codeX + codeInk.ascent - lastInk - (smallLines.length - 1) * miniLeading;
       smallLines.forEach((text, i) => parts.push(`<text data-overdrive-id-note="${i}" transform="translate(${smallX + i * miniLeading} ${smallTop}) rotate(90)" fill="${pal.light}" font-family="StudioBody" font-size="${mini}" font-weight="${Math.min(700, p.decorationTextWeight)}" ${miniStroke(mini, pal.light)}>${escapeXML(text)}</text>`));
     }
-    if (boxesTop > codeY) for (let i = 0; i < 2; i++) {
-      const boxX = m + boxInset, boxY = boxesTop + i * (boxHeight + boxGap);
-      parts.push(rect(boxX, boxY, boxWidth, boxHeight, pal.background, `data-decoration-box="${i}" rx="${detailRadius}" stroke="${pal.light}" stroke-width="${DECORATION_BADGE.stroke}"`));
-      parts.push(`<text data-decoration-number="${i}" transform="translate(${boxX + boxWidth / 2} ${boxY + boxHeight / 2}) rotate(90)" text-anchor="middle" dominant-baseline="central" fill="${pal.light}" font-family="StudioHeading" font-weight="700" font-size="${DECORATION_BADGE.fontSize}">${String(parseInt(titleFingerprint(c.title).slice(i * 8, i * 8 + 8), 16) % 100).padStart(2, '0')}</text>`);
+    if (boxesTop > codeY) {
+      parts.push(pair.render(m+boxInset,boxesTop,titleFingerprint(c.title)));
     }
     parts.push('</g>');
     const showBottomBarcode = p.bottomBarcode && (d.layout === 'character' || d.layout === 'vessel');

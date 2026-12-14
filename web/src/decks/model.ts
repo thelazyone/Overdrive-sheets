@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { contentSchema, designSchema, newDesign, type Design } from '../studio/model';
+import { connected, upgrades } from '../charter/model';
+import { traits, contentSchema, designSchema, newDesign, type Design } from '../studio/model';
 
 export const deckTypes = ['character', 'objective', 'overdrive', 'vessel', 'squadron'] as const;
 export type DeckType = typeof deckTypes[number];
@@ -12,8 +13,43 @@ export const artworkSchema = z.discriminatedUnion('kind', [
 ]);
 export const cardSchema = z.object({ id: z.string().min(1), copies: z.number().int().min(1).max(100), content: cardContentSchema, artwork: artworkSchema });
 const deckSchema = z.object({ style: designSchema, cards: z.array(cardSchema).max(1000) });
+export const defaultCharterUrl = 'https://thelazyone.github.io/Overdrive-sheets/overdrive/';
+export function charterUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+    if (['http:', 'https:'].includes(url.protocol) && url.href.length <= 2048) return url.href;
+  } catch { /* A partially typed address is not ready to encode. */ }
+  return undefined;
+}
+
+export const entityFields = [
+  ['vessel','Primary operating vessel'],
+  ['ownership','Ownership'],
+  ['homePort','Declared home port'],
+  ['risk','Operational risk profile'],
+] as const;
+const entityText = z.string().max(60).default('');
+const entitySchema = z.object({
+  vessel: entityText, ownership: entityText, homePort: entityText, risk: entityText,
+  logo: z.string().max(12_000_000).regex(/^(?:data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*)?$/).default(''),
+});
+export type CharterEntity = z.infer<typeof entitySchema>;
+
+export const stakeholders = ['Trading Guild', 'Mining Cooperative', 'Outer System Mandate'] as const;
+// Preview milestones only. Stakeholder rewards are still being designed.
+export const rewardSteps = [3,6,10] as const;
+const reputationSchema = z.object({
+  points:z.number().int().min(0).max(10).default(0),
+  rewards:z.array(z.string().max(48)).length(rewardSteps.length).default(()=>rewardSteps.map(()=>'')),
+});
 export const documentSchema = z.object({
   kind: z.literal('overdrive-decks'), version: z.literal(1), name: z.string().max(200),
+  charterUpgrades:z.array(z.string()).max(upgrades.length).refine(ids=>ids.includes('basic') && connected(ids).length===ids.length).default(['basic']),
+  charterReputation:z.array(reputationSchema).length(stakeholders.length).default(()=>stakeholders.map(()=>({}))),
+  charterEntity: entitySchema.default({}),
+  charterTraits: z.array(z.enum(traits)).max(2).refine(values=>new Set(values).size===values.length).default([]),
+  charterUrl: z.string().max(2048).default(defaultCharterUrl),
+  charterCompany: z.string().max(60).default(''),
   cropSheet: z.boolean().default(true),
   cropPagePercent: z.number().min(1).max(100).default(95),
   paper: z.enum(['a4', 'letter']), bleed: z.union([z.literal(3), z.literal(5)]), mode: z.enum(['color', 'low-color', 'print']).default('color'),

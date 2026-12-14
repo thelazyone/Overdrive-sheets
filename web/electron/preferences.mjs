@@ -4,7 +4,7 @@ import { dirname, isAbsolute } from 'node:path';
 export function workspacePreferences(value) {
   return {
     consoleStyle: value?.consoleStyle === true,
-    tab: ['style', 'decks'].includes(value?.tab) ? value.tab : 'decks',
+    tab: ['style', 'decks', 'charter'].includes(value?.tab) ? value.tab : 'decks',
     type: ['character', 'objective', 'overdrive', 'vessel', 'squadron'].includes(value?.type) ? value.type : 'character',
     previewMode: ['card', 'sheet'].includes(value?.previewMode) ? value.previewMode : 'sheet',
   };
