@@ -44,7 +44,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
       return Math.round(start+(end-start)*amount).toString(16).padStart(2,'0');
     });
   }
-  const light=towardBackground(secondary, color ? 0.15 : printing ? 1/3 : 0);
+  const light=towardBackground(secondary, color ? 0.15 : 1/3);
   const dark=color?towardBackground(panelColor,.22):panelColor;
   const accent = doc.mode === 'print' ? ink : style.palettes.color.accent;
   const unit = CARD_UNIT_MM * 10, line = style.console.line * 10;
@@ -108,7 +108,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     const ascent=metric?.ascent??size*.75;
     return {ascent,height:ascent+(metric?.descent??0)};
   }
-  const left=margin+pad, top=margin+pad;
+  const left=margin+pad, top=margin+pad, inside=2*pad;
   // Reserve only the actual logo width and one gutter for the authority block.
   const authority='ISSUED UNDER AUTHORITY OF';
   const captionRatio=measure(authority,100,true,p.titleWeight)/100;
@@ -118,7 +118,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const logoSize=fieldBottom-logoTop, logoLeft=right-pad-logoSize;
   label(authority,logoLeft,top+caption.ascent,captionSize,logoSize,light,true);
   function rpaLogo(x:number,y:number,size:number) {
-    image(logos.rpa,x,y,size,false,color?'invert(1) brightness(.27)':printing?'invert(.8)':'invert(.33)');
+    image(logos.rpa,x,y,size,false,color?'invert(1) brightness(.27)':'invert(.8)');
   }
   rpaLogo(logoLeft,logoTop,logoSize);
   const heading='OUTER SYSTEM RESOURCE SALVAGE CHARTER';
@@ -132,7 +132,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const arrow=measure.ink?.('>',arrowSize,p.titleWeight);
   label('>',left+square/2,top+square*.4+((arrow?.ascent??arrowSize*.7)-(arrow?.descent??0))/2,arrowSize,square*.8,bg,true,true);
   label('ID NO#',left+square/2,top+square*.93,mini,square*.85,bg,false,true);
-  label(heading,left+square+gap,top+bounds.ascent,headingSize,available-square-gap,accent,true);
+  label(heading,left+square+gap,top+bounds.ascent,headingSize,available-square-gap,color?accent:ink,true);
 
   const badges=numberBadgePair(unit,radius,{background:bg,light},'horizontal');
   const badgeY=fieldBottom-badges.height-badges.stroke/2;
@@ -214,7 +214,14 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const riseEnd=riseStart+(fieldTop-issuerTop)/Math.tan(Math.PI/3);
   path(roundedContour([[left,fieldTop],[riseStart,fieldTop],[riseEnd,issuerTop],
     [fieldRight,issuerTop],[fieldRight,fieldBottom],[left,fieldBottom]],radius),'none',field);
-  label(company,left+pad,(fieldTop+fieldBottom)/2+body*.34,body,fieldWidth-2*pad,'#161616');
+  if (company) {
+    const name=company.toUpperCase(), weight=900, tracking=.05;
+    const available=fieldWidth-2*inside;
+    const size=Math.min(body*1.2,available/(measure(name,100,true,weight)/100+name.length*tracking));
+    const cap=capitals(size,weight);
+    const baseline=(fieldTop+fieldBottom-cap.height)/2+cap.ascent;
+    out.push(`<text x="${left+inside}" y="${baseline}" font-family="StudioHeading" font-weight="${weight}" font-size="${size}" letter-spacing="${size*tracking}" fill="#161616">${escapeXML(name)}</text>`);
+  }
   const termsX=fieldRight+spacing, termsWidth=left+width-termsX;
   const terms=[['LICENSE TYPE','LIMITED [A3]'],['AUTHORIZATION LEVEL','CONDITIONAL'],['TRANSFERABILITY','PROHIBITED']];
   const termSize=Math.min(registrySize,...terms.flatMap(([key,value])=>[
@@ -229,7 +236,6 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     label(value,valueX,y,termSize,termsWidth,light,true);
   });
   // Book inserts interrupt the side rails with a gap around each band.
-  const inside=2*pad;
   const headings=['ENTERPRISE ENTITY RECORD','OPERATIONAL SPECIALIZATIONS'];
   const headingUnits=Math.max(...headings.map(text=>measure(text,100,true,p.titleWeight)/100));
   const insertSize=Math.min(sub,(660-left-cut-inside)/headingUnits);
@@ -246,11 +252,11 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     rect(railX-line,topY-spacing,2*line,bottomY-topY+2*spacing,bg);
     path(roundedContour([[outside,topY],[edge-bevel,topY],
       [edge,topY+cut],[edge,bottomY-cut],[edge-bevel,bottomY],
-      [outside,bottomY]],radius,{w:1480,h:2100,b:0}),'none',color?accent:field);
+      [outside,bottomY]],radius,{w:1480,h:2100,b:0}),'none',printing?field:accent);
     return fromRight ? edge+inside+cut : margin;
   }
   // Match the visible edge of the capitals to the rail, excluding font side bearings.
-  function bandTitle(text:string,y:number,onRight=false,size=insertSize,fill=color?'#000000':ink) {
+  function bandTitle(text:string,y:number,onRight=false,size=insertSize,fill=printing?ink:'#000000') {
     const metrics=measure.ink?.(text,size,p.titleWeight);
     const width=metrics?.width??measure(text,size,true,p.titleWeight);
     const x=(onRight ? right-width : margin)+(metrics?.left??0);
@@ -454,7 +460,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   });
   const bevel=Math.min(cut,tierGap/5)*.75;
   function connector(d:string,active:boolean) {
-    const stroke=printing?'#000000':active?accent:light;
+    const stroke=active && !printing ? accent : color ? light : '#000000';
     out.push(`<path d="${d}" stroke="${stroke}" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`);
   }
   for(const parent of layout) {
@@ -487,9 +493,10 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const detailHeight=measure.bodyInk?.('HEIO',detailSize,700)?.ascent??detailSize*.7;
   function benefitBox(cx:number,cy:number,active:boolean,name:string,description:string) {
     const x=cx-nodeWidth/2;
-    const text=printing?'#000000':active?style.palettes.print.text:ink;
-    const fill=printing?(active?field:'#ffffff'):active?accent:color?dark:bg;
-    panel(x,cy-halfHeight,nodeWidth,2*halfHeight,fill,printing?'#000000':color?'none':light,printing?line/2:line);
+    const text=color ? (active ? style.palettes.print.text : ink) : '#000000';
+    const fill=active ? (printing ? field : accent) : (color ? dark : '#ffffff');
+    const border=color || (active && !printing) ? 'none' : '#000000';
+    panel(x,cy-halfHeight,nodeWidth,2*halfHeight,fill,border,color?line:line/2);
     const checkScale=.8;
     const bracketX=x+nodeWidth-inside-bracket*checkScale;
     const heading=name.toUpperCase();

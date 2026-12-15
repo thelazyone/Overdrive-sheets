@@ -197,6 +197,13 @@ for (const mode of ['print','color','low-color'] as const) {
   charterDoc.mode = mode;
   const svg = renderCharter(charterDoc, { icons, css:'' }, {rpa:'logo',signature:'signature', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
   assert.ok(svg.includes('Iain M Slartibartfast'));
+  const titleInk = mode === 'color' ? palette.accent : charterDoc.decks.character.style.palettes.print.text;
+  assert.ok(svg.includes(`fill="${titleInk}">OUTER SYSTEM RESOURCE SALVAGE CHARTER</text>`));
+  if (mode !== 'color') {
+    assert.match(svg,/data-short-hash="true"[^>]*fill="#959595"/);
+    assert.equal(svg.match(/filter:invert\(\.8\)/g)?.length,2);
+    assert.match(svg,/data-upgrade="tonnage"><path [^>]*stroke="#000000" fill="#ffffff"/);
+  }
   assert.ok(svg.includes('href="signature"'));
   assert.ok(svg.includes(`filter="url(#rpa-signature-${mode})"`));
   assert.match(svg,/width="148mm" height="210mm"/);
@@ -217,7 +224,7 @@ for (const mode of ['print','color','low-color'] as const) {
   assert.equal(new Set(blocks).size,blocks.length,'Company barcode must not tile a 64-bit fingerprint');
   assert.ok(renderCharter(charterDoc,{ icons, css:'' },{rpa:'logo',signature:'signature',stakeholders:['a','b','c']},(text,size)=>text.length*size*.55).includes(hash));
   assert.deepEqual([...svg.matchAll(/data-trait="([^"]+)"/g)].map(m=>m[1]),['Exploration','Science']);
-  assert.match(svg,/A &amp; B &lt;Co&gt;/);
+  assert.match(svg,/<text [^>]*font-weight="900"[^>]*>A &amp; B &lt;CO&gt;<\/text>/);
   const targets=new Map<string,number>();
   for(const [,parent,children,d,stroke] of svg.matchAll(/data-stem="([^"]+)" data-children="([^"]+)"><path d="([^"]+)" stroke="([^"]+)"/g)) {
     if(mode==='print') assert.equal(stroke,'#000000');
