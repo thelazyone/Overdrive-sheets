@@ -215,7 +215,7 @@ for (const mode of ['print','color','low-color'] as const) {
   const badgeSizes=[...svg.matchAll(/<rect [^>]*width="([^"]+)" height="([^"]+)" [^>]*data-decoration-box=/g)];
   assert.equal(badgeSizes.length,8);
   assert.equal(new Set(badgeSizes.map(m=>m[1]+'x'+m[2])).size,1);
-  const captions=[...svg.matchAll(/<text [^>]*font-family="([^"]+)" font-weight="([^"]+)" font-size="([^"]+)"[^>]*>(VALID FOR OPERATIONS|LOREM IPSUM|THE PURSUANT IS|THE DIGITAL CHARTER)/g)];
+  const captions=[...svg.matchAll(/<text [^>]*font-family="([^"]+)" font-weight="([^"]+)" font-size="([^"]+)"[^>]*>(VALID FOR OPERATIONS|LOREM IPSUM|CUMULATIVE RESULTS CONFER NO BENEFITS|THE PURSUANT HEREBY CERTIFIES|THE PURSUANT IS|THE DIGITAL CHARTER)/g)];
   assert.equal(captions.length,6);
   assert.equal(new Set(captions.map(m=>m.slice(1,4).join('/'))).size,1);
   const hash=svg.match(/data-title-barcode="([0-9a-f]+)"/)![1];

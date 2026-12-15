@@ -236,8 +236,9 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     label(value,valueX,y,termSize,termsWidth,light,true);
   });
   // Book inserts interrupt the side rails with a gap around each band.
-  const headings=['ENTERPRISE ENTITY RECORD','OPERATIONAL SPECIALIZATIONS'];
-  const headingUnits=Math.max(...headings.map(text=>measure(text,100,true,p.titleWeight)/100));
+  const headings=['ENTERPRISE ENTITY RECORD','OPERATIONAL TRAIT SPECIALIZATION'];
+  // Keep shared section sizing independent of the longer Section B heading.
+  const headingUnits=measure('OPERATIONAL SPECIALIZATIONS',100,true,p.titleWeight)/100;
   const insertSize=Math.min(sub,(660-left-cut-inside)/headingUnits);
   const caps=capitals(insertSize);
   const registryEnd=fieldBottom+dividerGap;
@@ -264,7 +265,9 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   }
   headings.forEach((text,i)=>{
     insertBand(bandTop,bandBottom,i===1);
-    bandTitle(text,bandTop+spacing+caps.ascent,i===1);
+    const size=Math.min(insertSize,(bandWidth-left-inside-cut)*100/measure(text,100,true,p.titleWeight));
+    const titleCaps=capitals(size);
+    bandTitle(text,bandTop+spacing+(caps.height-titleCaps.height)/2+titleCaps.ascent,i===1,size);
   });
   const contentTop=bandBottom+inside;
   const entity=doc.charterEntity;
@@ -350,13 +353,15 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const optionHeight=(recordHeight+2*logoInset-32-line)/2-5; // Tighten each row gap by 0.5 mm.
   const designationWidth=firstColumn-split-inside;
   const designationSize=Math.min(16,designationWidth*100/measure('DESIGNATIONS*',100,true,p.titleWeight));
-  const designationStep=lineStep(capitals(designationSize).height,17);
-  ['TWO (2) TRAIT','DESIGNATIONS*','under limited [A3]','license tier'].forEach((text,i)=>{
-    const heading=i<2;
-    const size=heading?designationSize:15;
-    const textWidth=Math.min(designationWidth,measure(text,size,heading,heading?p.titleWeight:700));
-    label(text,firstColumn-inside-textWidth,contentTop+13+designationStep*i,size,textWidth,light,heading);
+  const designationCaps=capitals(designationSize);
+  const designationStep=designationCaps.height+noteStep-noteInk.ascent-noteInk.descent;
+  const designationRight=firstColumn-inside;
+  ['TWO (2) TRAIT','DESIGNATIONS*'].forEach((text,i)=>{
+    const textWidth=Math.min(designationWidth,measure(text,designationSize,true,p.titleWeight));
+    label(text,designationRight-textWidth,contentTop+13+designationStep*i,designationSize,textWidth,ink,true);
   });
+  captionPair(['UNDER LIMITED [A3]','LICENSE TIER'],designationRight-designationWidth,
+    contentTop+13+designationStep+noteStep-noteInk.ascent,designationWidth,'right');
   function markCross(x:number,cy:number,stroke=accent) {
     const center=x+bracket/2;
     path(`M${center-9} ${cy-9}l18 18M${center-9} ${cy+9}l18-18`,stroke,'none',4);
@@ -410,9 +415,9 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   }
   insertBand(upgradeTop,upgradeTop+caps.height+2*spacing,false,upgradeWidth);
   bandTitle('CHARTER UPGRADES',upgradeTop+spacing+caps.ascent);
-  insertCaption('LOREM IPSUM DOLOR SIT AMET, CONSECTETUR ADIPISCING ELIT, SED DO EIUSMOD TEMPOR INCIDIDUNT',registryEnd,bandWidth);
-  insertCaption('UT ENIM AD MINIM VENIAM, QUIS NOSTRUD EXERCITATION ULLAMCO LABORIS NISI UT ALIQUIP',registryEnd,bandWidth,true);
-  const requirement='CHARTER UPGRADES REQUIRE PAYMENT OF THE LISTED COST AND A CONNECTION TO AT LEAST ONE PREVIOUSLY UNLOCKED BENEFIT';
+  insertCaption('THE PURSUANT HEREBY CERTIFIES THE ACCURACY OF THE ENTITY RECORD AND SCOPE OF OPERATIONS',registryEnd,bandWidth);
+  insertCaption('THE RESPONDENT SHALL SELF-DECLARE TWO OPERATIONAL TRAITS UNDER SECTION B OF THIS CHARTER',registryEnd,bandWidth,true);
+  const requirement='THE PURSUANT MUST PAY IN ADVANCE FOR ALL CHARTER UPGRADES. NO REFUNDS SHALL BE ISSUED.';
   insertCaption(requirement,headerEnd,upgradeWidth);
   const levelX=right-pad-line/2-levelWidth;
   function levelLabel(text:string,y:number,size:number,fill:string) {
@@ -541,7 +546,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const reputationBottom=reputationBand+caps.height+2*spacing;
   insertBand(reputationBand,reputationBottom,true,reputationWidth);
   bandTitle(reputationTitle,reputationBand+spacing+caps.ascent,true);
-  insertCaption('REPUTATION IS TRACKED SEPARATELY FOR EACH STAKEHOLDER AND UNLOCKS ACCESS TO NEW PERMITS',reputationTop,reputationWidth,true);
+  insertCaption('REPUTATION WITH EACH STAKEHOLDER IS UPDATED REGULARLY. RECORDS MAY VARY OVER TIME.',reputationTop,reputationWidth,true);
   const placeholder=[
     'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
     'Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
@@ -591,7 +596,7 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const resultsTop=closingTop+bandOffset;
   const resultsBottom=resultsTop+caps.height+2*spacing;
   insertBand(resultsTop,resultsBottom,false,resultsWidth);
-  insertCaption('LOREM IPSUM DOLOR SIT AMET, CONSECTETUR ADIPISCING ELIT, SED DO EIUSMOD TEMPOR INCIDIDUNT',closingTop,resultsWidth);
+  insertCaption('CUMULATIVE RESULTS CONFER NO BENEFITS. TRACKING IS SOLELY FOR THE PURSUANT’S SATISFACTION.',closingTop,resultsWidth);
   bandTitle(resultsTitle,resultsTop+spacing+caps.ascent);
   sectionCode('SCN_E',resultsBottom+inside,0);
   const counterLeft=margin+1.5*inside;
