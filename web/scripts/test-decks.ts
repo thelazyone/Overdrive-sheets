@@ -1,5 +1,6 @@
 import { renderCharter } from '../src/decks/charter/render';
-import { charterPrintPage } from '../src/studio/svg-output';
+import { centeredPrintPage, charterPrintPage } from '../src/studio/svg-output';
+import { renderAlertTracker, trackerSize } from '../src/decks/alert-tracker';
 import { upgrades } from '../src/charter/upgrades.json';
 import { traits } from '../src/studio/model';
 
@@ -195,6 +196,15 @@ assert.ok(preview.includes('>A &amp; B</text>'));
 assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(filled))).charterReputation,filled.charterReputation);
 for (const mode of ['print','color','low-color'] as const) {
   charterDoc.mode = mode;
+  const tracker = renderAlertTracker(charterDoc, { icons, css:'' }, (text,size)=>text.length*size*.55);
+  assert.deepEqual([...tracker.matchAll(/data-alert-slot="(\d)"/g)].map(m=>+m[1]), [0,1,2,3,4,5,6,7,8,9]);
+  assert.deepEqual([...tracker.matchAll(/data-overdrive-bonus="(\d)"/g)].map(m=>+m[1]), [3,5,7,8,9]);
+  assert.match(tracker,/data-alert-slot="0".*?>X<\/text>/);
+  const finalSlot = tracker.split('data-alert-slot="9"')[1];
+  assert.match(finalSlot,/>9<\/text>/);
+  assert.equal(finalSlot.match(/>!<\/text>/g)?.length, 4);
+  assert.equal(tracker.includes(palette.accent), mode !== 'print');
+  assert.ok(centeredPrintPage(tracker,trackerSize.width,trackerSize.height).includes('x="15" y="133.5" width="180" height="30"'));
   const svg = renderCharter(charterDoc, { icons, css:'' }, {rpa:'logo',signature:'signature', stakeholders:['a','b','c']}, (text,size)=>text.length*size*.55);
   assert.ok(svg.includes('Iain M Slartibartfast'));
   const titleInk = mode === 'color' ? palette.accent : charterDoc.decks.character.style.palettes.print.text;

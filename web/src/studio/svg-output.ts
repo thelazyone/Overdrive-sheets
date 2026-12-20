@@ -4,14 +4,19 @@ export function namespaceSvg(svg: string, suffix: string): string {
     .replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${id}-${suffix})`);
 }
 
-// Nest the A5 artwork in millimetres. Keep every crop mark 2 mm clear of the trim.
+// Center the artwork at actual size with 6 mm crop marks and 2 mm clearance.
 export function charterPrintPage(svg: string): string {
+  return centeredPrintPage(svg, 148, 210);
+}
+
+export function centeredPrintPage(svg: string, width: number, height: number): string {
+  const left = (210-width)/2, top = (297-height)/2;
   const marks = [];
-  for (const x of [31, 179]) for (const y of [43.5, 253.5]) {
+  for (const x of [left, left+width]) for (const y of [top, top+height]) {
     const dx = x < 105 ? -1 : 1, dy = y < 148.5 ? -1 : 1;
     marks.push(`M${x + 2*dx} ${y}h${6*dx}M${x} ${y + 2*dy}v${6*dy}`);
   }
-  const artwork = svg.replace('width="148mm" height="210mm"', 'x="31" y="43.5" width="148" height="210"');
+  const artwork = svg.replace(`width="${width}mm" height="${height}mm"`, `x="${left}" y="${top}" width="${width}" height="${height}"`);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">
     <rect width="210" height="297" fill="white"/>${artwork}
     <path d="${marks.join('')}" stroke="black" stroke-width="0.15" fill="none"/>
