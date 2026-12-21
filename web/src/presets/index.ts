@@ -80,7 +80,7 @@ export function refreshDamageProfiles(ship: Ship, presetId: string) {
   const template = parseShipDocument(PRESETS.find(p => p.id === presetId)!.data);
   const saved = systems(ship);
   for (const current of systems(template)) {
-    if (!Object.hasOwn(prior, current.name)) continue;
+    if (!Object.prototype.hasOwnProperty.call(prior, current.name)) continue;
     const previous = JSON.stringify({ ...current, ...prior[current.name] });
     for (const system of saved) {
       if (system.name === current.name && JSON.stringify(system) === previous) {

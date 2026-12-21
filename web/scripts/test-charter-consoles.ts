@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { PRESETS } from '../src/presets';
+import { PRESETS, refreshDamageProfiles } from '../src/presets';
 import content from '../src/charter/content.json';
 import { parseShipDocument, exportShipDocument, parseShipsFromImport } from '../src/core/schema';
 
@@ -111,3 +111,15 @@ for(const side of ['left','right'] as const) {
  const aux=opulence.sections[side].flatMap(r=>r.kind==='slot'?r.options:[]).find(o=>o.name==='Aux Reactor');
  assert.equal(aux?.rules,'+1 production');
 }
+
+const saved = structuredClone(opulence);
+saved.name = 'Sound of Shattered Glass';
+const busters = saved.sections.core.flatMap(ref=>ref.kind==='slot'?ref.options:[]).filter(o=>o.name==='Asteroid Buster');
+assert.equal(busters.length,2);
+for (const system of busters) system.life_support=false;
+busters[1].rules='Custom';
+refreshDamageProfiles(saved,'opulence_freighter');
+assert.equal(saved.name,'Sound of Shattered Glass');
+assert.equal(busters[0].life_support,true);
+assert.equal(busters[1].life_support,false);
+assert.equal(busters[1].rules,'Custom');
