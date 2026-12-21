@@ -52,4 +52,29 @@ for (const entry of consoleShips) {
   }
   assert.equal(JSON.stringify(ship),before,'Rendering preserves authored data and selected loadout');
 }
+// Check the actual printed icons, including both freighter weapon positions.
+for (const id of ['opulence_freighter','hierarchy_gunship']) {
+  const ship = structuredClone(consoleShips.find(entry=>entry.id===id)!.ship);
+  if (id==='opulence_freighter') {
+    for (const ref of Object.values(ship.sections).flat()) if (ref.kind==='slot') {
+      const index = ref.options.findIndex(o=>['Asteroid Buster','Aux Reactor','Barracks'].includes(o.name));
+      if (index>=0) ref.selectedIndex=index;
+    }
+  }
+  const {svg}=renderStyledSheet(ship,'custom',assets,measure);
+  const icons=(name:string)=>svg.split('data-system="').slice(1).filter(part=>part.startsWith(name+'"'))
+    .map(part=>Array.from(part.matchAll(/data-damage-icon="([^"]+)"/g),m=>m[1]));
+  if (id==='opulence_freighter') {
+    assert.deepEqual(icons('Aux Reactor'),[['electronics'],['electronics']]);
+    assert.deepEqual(icons('Drone Bay'),[['hull','electronics']]);
+    assert.deepEqual(icons('Barracks'),[['hull','life_support']]);
+    assert.deepEqual(icons('Asteroid Buster'),[['hull','life_support'],['hull','life_support']]);
+    assert.deepEqual(icons('Dual Flak Battery'),[['hull']]);
+  } else {
+    assert.deepEqual(icons('Forward Effector'),[['electronics']]);
+    assert.deepEqual(icons('Pilot Seat'),[['life_support','electronics']]);
+    assert.deepEqual(icons('Twin Cannon'),[['hull','life_support']]);
+    assert.deepEqual(icons('Engine'),[['electronics']]);
+  }
+}
 console.log('Styled sheet checks passed: all hulls/modes, actual selected loadouts, fixed systems, matching module dimensions, pagination and no data mutation.');

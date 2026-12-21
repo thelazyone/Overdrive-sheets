@@ -1,3 +1,4 @@
+import { parseShipDocument, type Ship } from "../core/schema";
 import { charterTemplates, prepareConsole } from "./charterTemplates";
 import content from "../charter/content.json";
 /**
@@ -61,3 +62,31 @@ export const PRESETS: PresetEntry[] = [
   }),
   ...charterTemplates(),
 ];
+
+// Only replace exact copies of the previous preset systems in existing editor tabs.
+export function refreshDamageProfiles(ship: Ship, presetId: string) {
+  const prior: Record<string, { hull?: boolean; life_support?: boolean }> =
+    presetId === "opulence_freighter" ? {
+      "Drone Bay": { hull: false },
+      "Barracks": { hull: false },
+      "Asteroid Buster": { life_support: false },
+      "Dual Flak Battery": { life_support: true },
+    } : presetId === "hierarchy_gunship" ? {
+      "Forward Effector": { life_support: true },
+    } : {};
+  if (!Object.keys(prior).length) return;
+  const systems = (s: Ship) => Object.values(s.sections).flat().flatMap(ref =>
+    ref.kind === "slot" ? ref.options : [ref.system]);
+  const template = parseShipDocument(PRESETS.find(p => p.id === presetId)!.data);
+  const saved = systems(ship);
+  for (const current of systems(template)) {
+    if (!Object.hasOwn(prior, current.name)) continue;
+    const previous = JSON.stringify({ ...current, ...prior[current.name] });
+    for (const system of saved) {
+      if (system.name === current.name && JSON.stringify(system) === previous) {
+        system.hull = current.hull;
+        system.life_support = current.life_support;
+      }
+    }
+  }
+}

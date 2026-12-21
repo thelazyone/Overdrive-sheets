@@ -114,7 +114,7 @@
         }
       ],
       "electronics": true,
-      "life_support": true
+      "life_support": false
     },
     "Hull": {
       "kind": "generic",

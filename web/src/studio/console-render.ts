@@ -81,7 +81,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const railStart = inset+(p.markers && column !== 'right' ? p.markerWidth+p.crossGap : 0);
     const railEnd = firstCount ? Math.max(railStart, slopeStart-p.crossGap) : right-(p.markers && column !== 'left' ? p.markerWidth+p.crossGap : 0);
     const innerPadding = 1;
-    const damageSymbols = (['hull', 'life_support', 'electronics'] as const).filter(kind => !isBarracks && system[kind]);
+    const damageSymbols = (['hull', 'life_support', 'electronics'] as const).filter(kind => system[kind]);
     const damageIconSize = p.iconSize*.75;
     const damageGutter = damageSymbols.length ? damageIconSize+1.2 : 0;
     const left = panelLeft+innerPadding, contentRight = panelRight-innerPadding-damageGutter;

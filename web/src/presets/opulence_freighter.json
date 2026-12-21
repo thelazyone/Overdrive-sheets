@@ -277,7 +277,7 @@
             "weapon": true,
             "electronics": false,
             "hull": true,
-            "life_support": false,
+            "life_support": true,
             "areas": [
               {
                 "name": "Shoot",
@@ -377,7 +377,7 @@
             "weapon": true,
             "electronics": false,
             "hull": true,
-            "life_support": false,
+            "life_support": true,
             "areas": [
               {
                 "name": "Shoot",
@@ -475,7 +475,7 @@
           "weapon": true,
           "electronics": false,
           "hull": true,
-          "life_support": true,
+          "life_support": false,
           "areas": [
             {
               "name": "AA Burst",
@@ -655,7 +655,7 @@
           "name": "Drone Bay",
           "rules": "",
           "electronics": true,
-          "hull": false,
+          "hull": true,
           "life_support": false,
           "areas": [
             {
@@ -679,7 +679,7 @@
             "kind": "generic",
             "name": "Barracks",
             "rules": "Holds 3 Crew",
-            "hull": false,
+            "hull": true,
             "electronics": false,
             "life_support": true,
             "areas": [

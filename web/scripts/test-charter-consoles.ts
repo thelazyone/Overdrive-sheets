@@ -62,7 +62,7 @@ const sensors = gunship.sections.left[0];
 assert.ok(sensors.kind==='slot');
 if(sensors.kind==='slot') {
   const effector=sensors.options[sensors.selectedIndex!];
-  assert.equal(effector.name,'Forward Effector'); assert.ok(effector.electronics && effector.life_support);
+  assert.equal(effector.name,'Forward Effector'); assert.ok(effector.electronics && !effector.life_support && !effector.hull);
   assert.equal(effector.areas[0].description,'Displace (S) 2 DU');
   assert.deepEqual(effector.areas[0].arc,{start:3,end:5});
   assert.equal(effector.areas[0].shoot,undefined);

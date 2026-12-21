@@ -77,7 +77,7 @@ import {
 import { imageArchive } from "./core/imageArchive";
 import { rasterizeShipSheetToJpegBlob } from "./core/render/exportSheetImage";
 import { waitForFonts } from "./core/render/measure";
-import { DEFAULT_PRESET_ID, PRESETS } from "./presets";
+import { DEFAULT_PRESET_ID, PRESETS, refreshDamageProfiles } from "./presets";
 
 const PRESET_CATALOG: PresetCatalogEntry[] = PRESETS.map((p) => ({
   id: p.id,
@@ -140,7 +140,7 @@ function shipWithPresetFromTab(tab: ShipTabState): Ship {
 }
 
 const EDITOR_STORAGE_KEY = "overdrive-sheets-editor-v1";
-const EDITOR_STORAGE_VERSION = 1;
+const EDITOR_STORAGE_VERSION = 2;
 
 interface PersistedEditorPayload {
   version: number;
@@ -158,18 +158,20 @@ function loadPersistedEditorState(): PersistedEditorPayload | null {
     const raw = localStorage.getItem(EDITOR_STORAGE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw) as Partial<PersistedEditorPayload>;
-    if (data.version !== EDITOR_STORAGE_VERSION || !Array.isArray(data.tabs)) return null;
+    if ((data.version !== 1 && data.version !== EDITOR_STORAGE_VERSION) || !Array.isArray(data.tabs)) return null;
 
     const tabs: ShipTabState[] = [];
     for (const tab of data.tabs) {
       if (!tab || typeof tab !== "object") continue;
       const t = tab as Partial<ShipTabState>;
       if (t.ship == null || typeof t.presetId !== "string") continue;
+      const ship = parseShipDocument(t.ship);
+      if (data.version === 1) refreshDamageProfiles(ship, t.presetId);
       tabs.push({
         id:
           typeof t.id === "string" && t.id.length > 0 ? t.id : crypto.randomUUID(),
         presetId: t.presetId.trim() !== "" ? t.presetId : DEFAULT_PRESET_ID,
-        ship: parseShipDocument(t.ship),
+        ship,
         selected:
           typeof t.selected === "string"
             ? t.selected
