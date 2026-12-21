@@ -429,14 +429,14 @@ export function App(): JSX.Element {
     try {
       if (mode === "modular") {
         const pages = await buildPrintSheetJpegs([t.ship], mode, {
-          matchModularHeight: matchModularHeight(), styled: styledSheets(), color: sheetColor(), jpegQuality: 0.94,
+          matchModularHeight: matchModularHeight(), styled: styledSheets(), color: sheetColor(), bleed: sheetBleed(), jpegQuality: 0.94,
         });
         const archive = await imageArchive(pages.map((blob, index) => ({
           name: index === 0 ? `${name}_card.jpg` : `${name}_modules_${index}.jpg`, blob,
         })));
         triggerDownload(archive, `${name}_modular.zip`);
       } else {
-        const blob = styledSheets() ? await styledSheetJpeg(t.ship, mode, sheetColor()) : await rasterizeShipSheetToJpegBlob();
+        const blob = styledSheets() ? await styledSheetJpeg(t.ship, mode, sheetColor(), { bleed: sheetBleed() }) : await rasterizeShipSheetToJpegBlob();
         triggerDownload(blob, name + ".jpg");
       }
       setError(null);
@@ -699,7 +699,7 @@ export function App(): JSX.Element {
               onChange={(e) => applyPresetToActive(e.currentTarget.value)}
               title="Load preset"
             >
-              <For each={PRESETS}>{(p) => <option value={p.id}>{p.name.replace(/\s+(?:Freighter|Supply Tender|Utility Vessel|Gunship)(?=\s*·)/i, '').replace(/\s*·\s*Size\s*/i, ' - ')}</option>}</For>
+              <For each={PRESETS}>{(p) => <option value={p.id}>{p.name}</option>}</For>
             </select>
             <button
               type="button"

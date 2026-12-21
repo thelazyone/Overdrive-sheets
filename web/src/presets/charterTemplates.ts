@@ -41,7 +41,7 @@ export function charterTemplates(): { id: string; name: string; data: Ship }[] {
     }
     const className = hull.className === "TBD" ? "" : `${hull.className} `;
     const name = `${className}${hull.role} · Size ${hull.size}`;
-    return { id, name, data: parseShipDocument({ name: "Unnamed Ship", label: name,
+    return { id, name: `${className.trim() || hull.role} - ${hull.size}`, data: parseShipDocument({ name: "Unnamed Ship", label: name,
       presetId: id, description: name,
       shields: profile?.shields ?? {name: "Shields", rules: "Stats pending.", front: [], rear: []},
       reactor: profile?.reactor ?? {name: "Reactor", rules: "Stats pending.", circles: 0},

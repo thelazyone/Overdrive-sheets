@@ -8,6 +8,14 @@ for (const entry of consoleShips) {
   const ship = structuredClone(entry.ship); ship.presetId = entry.id; ship.name = 'Adapter Test & Ship';
   for (const column of ['left','core','right'] as const) for (const ref of ship.sections[column]) if (ref.kind === 'slot') ref.selectedIndex = ref.options.length ? ref.options.length-1 : null;
   const before = JSON.stringify(ship);
+  const bleed = renderStyledSheet(ship,'custom',assets,measure,'color',undefined,'sheet',true);
+  assert.deepEqual([bleed.width, bleed.height], [220,158]);
+  assert.match(bleed.svg, /data-cut-lines="true"/);
+  for (const page of styledModularPages(ship,undefined,true)) {
+    const tiles = renderStyledSheet(ship,'modular',assets,measure,'color',page,'sheet',true);
+    assert.deepEqual([tiles.width,tiles.height], [210,148]);
+    assert.match(tiles.svg, /data-cut-lines="true"/);
+  }
   const fixed = Object.values(ship.sections).flat().filter(ref => ref.kind === 'system').length;
   const fitted = Object.values(ship.sections).flat().filter(ref => ref.kind === 'system' || ref.selectedIndex != null).length;
   for (const color of ['color','print','low-color'] as const) {
@@ -16,6 +24,7 @@ for (const entry of consoleShips) {
       assert.equal((result.svg.match(/data-system="/g)||[]).length, mode === 'custom' ? fitted : fixed);
       assert.ok(result.svg.includes('ADAPTER TEST &amp; SHIP'));
       assert.doesNotMatch(result.svg,/NaN|Infinity|undefined/);
+      assert.doesNotMatch(result.svg, /data-cut-lines/);
       assert.equal(result.width,210); assert.equal(result.height,148);
       for (const layout of result.svg.matchAll(/data-column-layout="(left|core|right)" data-stack-top="([^"]+)" data-stack-height="([^"]+)" data-bottom-limit="([^"]+)"/g)) {
         const [,column,topValue,heightValue,limitValue] = layout;

@@ -30,9 +30,17 @@ export function styledModularPages(ship: Ship, design = sheetDesign(), bleed = f
   return pages;
 }
 export function renderStyledSheet(ship: Ship, mode: SheetMode, assets: Assets, measure: Measure, color: SheetColorMode = 'color', page?: TilePage, prefix = 'sheet', bleed = false) {
-  return renderConsole(sheetDesign(color), assets, measure, prefix, bleed && !page, false, {
+  const sheet = renderConsole(sheetDesign(color), assets, measure, prefix, bleed && !page, false, {
     tileBleed: bleed && page ? 5 : 0,
     ship, fitting: mode,
     tiles: page?.map(({tile, x, y, box}) => ({system: tile.system, column: tile.column, x, y, height: box.height})),
   });
+  if (!bleed) return sheet;
+  const boxes = page?.map(({x, y, box}) => ({x, y, width: box.width, height: box.height})) || [{x:0, y:0, width:210, height:148}];
+  const marks = boxes.map(({x, y, width, height}) => {
+    const r = x+width, bottom = y+height;
+    return `M${x-4} ${y}H${x-1}M${x} ${y-4}V${y-1}M${r+1} ${y}H${r+4}M${r} ${y-4}V${y-1}M${x-4} ${bottom}H${x-1}M${x} ${bottom+1}V${bottom+4}M${r+1} ${bottom}H${r+4}M${r} ${bottom+1}V${bottom+4}`;
+  }).join('');
+  sheet.svg = sheet.svg.replace('</svg>', `<g data-cut-lines="true" fill="none" pointer-events="none"><path d="${marks}" stroke="#000" stroke-width=".34"/><path d="${marks}" stroke="#fff" stroke-width=".2"/></g></svg>`);
+  return sheet;
 }

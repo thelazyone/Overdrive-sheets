@@ -57,7 +57,7 @@ export const PRESETS: PresetEntry[] = [
     const data = prepareConsole(entry.data);
     data.description = name;
     // Preserve historical label identity for existing exported ships.
-    return {...entry, name, data};
+    return {...entry, name: `${className.trim() || hull.role} - ${hull.size}`, data};
   }),
   ...charterTemplates(),
 ];

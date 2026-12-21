@@ -23,7 +23,7 @@ for (const file of readdirSync(presets).filter(f=>f.endsWith('.json')).sort()) {
     if(ref.kind!=='slot')return;
     ref.options.forEach((s,option)=>items.push({id:`${id}/${side}/${index}/${option}`,shipId:id,name:s.name,kind:'system',slot:`${side} · ${ref.label||`Slot ${index+1}`}`,description:s.rules??''}));
   });
-  lines.push(`## ${ship.description || ship.name} — Size ${hullMetadata[id]?.size??'unknown'}`,'',`Hull requirements: **${gates(id)}**.`, '');
+  lines.push(`## ${[hullMetadata[id]?.className, hullMetadata[id]?.role].filter(Boolean).join(" ") || ship.description || ship.name} — Size ${hullMetadata[id]?.size??'unknown'}`,'',`Hull requirements: **${gates(id)}**.`, '');
   if(hullMetadata[id]?.note)lines.push(hullMetadata[id].note!,'');
   lines.push('| Slot family | Slots | Options | Systems | Additional system requirements |','| --- | ---: | ---: | --- | --- |');
   for(const g of slotGroups(items,id))lines.push(`| ${escape(g.name)} | ${g.count} | ${g.options.length} | ${g.options.map(i=>escape(i.name)).join('; ')} | ${g.options.map(i=>`${escape(i.name)}: ${gates(i.id,i)}`).join('; ')} |`);

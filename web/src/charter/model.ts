@@ -28,6 +28,7 @@ export function requirementFor(state: Workbench, id: string): Requirement {
   const draft=state.requirements[id];
   // Empty unknown placeholders from earlier workbenches do not mask authored data.
   if(draft && (draft.defined || draft.traits.length || draft.upgrades.length || draft.reputation)) return {...draft,defined:true};
+  if (hullMetadata[id]?.defined === false) return unknownRequirement();
   const source=(content.requirementLinks as Record<string,string>)[id];
   return source ? requirementFor(state,source) : {...(baseRequirements[id] ?? draft ?? unknownRequirement()),defined:true};
 }
@@ -150,6 +151,7 @@ export function access(item: Item, state: Workbench): Access {
   const reqs = [own];
   if (item.shipId) reqs.push(requirementFor(state,item.shipId));
   if (state.traits.length !== 2) return {status:'choose', reason:'Choose two traits to explore access.'};
+  if (reqs.some(r => !r.defined)) return {status:"unknown", reason:"Access requirements pending."};
   const excluded = reqs.find(r => r.defined && r.traits.length && !r.traits.some(t => state.traits.includes(t)));
   if (excluded) return {status:'excluded', reason:`Requires one of: ${excluded.traits.join(', ')}${excluded === own ? '' : ' (hull requirement)'}.`};
   const missing = [...new Set(reqs.flatMap(r => r.upgrades))].filter(id => !state.purchased.includes(id));

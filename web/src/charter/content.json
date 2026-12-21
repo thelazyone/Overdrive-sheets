@@ -23,9 +23,9 @@
         "extraction"
       ],
       "defined": true,
-      "note": "Extended Tonnage applies by the size-3 default. A possible exemption for Salvation is pending a designer ruling.",
-      "role": "Utility Vessel",
-      "className": "Salvation",
+      "note": "Extended Tonnage applies by the size-3 default. A possible exemption for Diligence is pending a designer ruling.",
+      "role": "Industrial Barge",
+      "className": "Diligence",
       "traits": [
         "Trade",
         "Science"
@@ -43,7 +43,7 @@
         "Science"
       ],
       "role": "Salvager",
-      "className": "TBD"
+      "className": "Repletion"
     },
     "preset:contemplation_escort_vessel": {
       "size": 2,
@@ -75,8 +75,8 @@
     },
     "hull:schooner": {
       "size": 1,
-      "role": "Schooner",
-      "className": "TBD",
+      "role": "Surveyor",
+      "className": "Scrutiny",
       "defined": true,
       "upgrades": [],
       "note": "Practical, non-offensive modular systems. Fixed point defence is excluded. Combat profile and unspecified system requirements await authoring.",
@@ -84,6 +84,16 @@
         "Science",
         "Diplomacy"
       ]
+    },
+    "hull:vigilance": {
+      "size": 2,
+      "role": "Medium Attack Vessel",
+      "className": "Vigilance",
+      "defined": false,
+      "upgrades": [],
+      "revision": "0.8",
+      "status": "draft",
+      "source": "Designer test fleet roster. Type provisional, fittings and stats pending."
     },
     "preset:pirate_scoop": {
       "size": 1,
@@ -158,8 +168,13 @@
       "kind": "ship"
     },
     {
+      "id": "hull:vigilance",
+      "name": "Medium Attack Vessel",
+      "kind": "ship"
+    },
+    {
       "id": "hull:schooner",
-      "name": "Schooner",
+      "name": "Surveyor",
       "kind": "ship"
     }
   ],
@@ -578,6 +593,7 @@
     ]
   },
   "slotLayouts": {
+    "hull:vigilance": [],
     "hull:hierarchy_gunship": [
       {
         "name": "Weapon",

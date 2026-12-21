@@ -9,14 +9,15 @@ Only modular slots are listed. Shared fore/aft and left/right slot families appe
 | Vessel | Size | Class name | Requirements |
 | --- | ---: | --- | --- |
 | Freighter | 3 | Opulence | Trade or Exploration or Diplomacy + Commercial Permit + Extended Tonnage |
-| Utility Vessel | 3 | Salvation | Trade or Science + Extraction Concession + Extended Tonnage |
-| Salvager | 2 | TBD | Exploration or Science + Commercial Permit |
+| Industrial Barge | 3 | Diligence | Trade or Science + Extraction Concession + Extended Tonnage |
+| Salvager | 2 | Repletion | Exploration or Science + Commercial Permit |
 | Supply Tender | 2 | Contemplation | Trade or Exploration or Science + Escorting Rights |
 | Gunship | 1 | Hierarchy | Military or Diplomacy + Escorting Rights |
-| Schooner | 1 | TBD | Science or Diplomacy |
+| Surveyor | 1 | Scrutiny | Science or Diplomacy |
+| Medium Attack Vessel | 2 | Vigilance | Not defined |
 | Pirate Scoop | 1 |  | Always available |
 
-## Contemplation Class Escort Vessel — Size 2
+## Contemplation Supply Tender — Size 2
 
 Hull requirements: **Trade or Exploration or Science + Escorting Rights**.
 
@@ -28,7 +29,7 @@ Hull requirements: **Trade or Exploration or Science + Escorting Rights**.
 
 One-option families: Engine.
 
-## Opulence Class Freighter — Size 3
+## Opulence Freighter — Size 3
 
 Hull requirements: **Trade or Exploration or Diplomacy + Commercial Permit + Extended Tonnage**.
 
@@ -56,7 +57,7 @@ Card EMP damage 3 supersedes legacy JSON damage 6. Two bridge options split the 
 
 One-option families: Utility.
 
-## Providence Class Salvager — Size 2
+## Repletion Salvager — Size 2
 
 Hull requirements: **Exploration or Science + Commercial Permit**.
 
@@ -69,11 +70,11 @@ Commercial Permit remains the provisional upgrade gate; Exploration or Science i
 
 One-option families: none.
 
-## Salvation Class Utility Vessel — Size 3
+## Diligence Industrial Barge — Size 3
 
 Hull requirements: **Trade or Science + Extraction Concession + Extended Tonnage**.
 
-Extended Tonnage applies by the size-3 default. A possible exemption for Salvation is pending a designer ruling.
+Extended Tonnage applies by the size-3 default. A possible exemption for Diligence is pending a designer ruling.
 
 | Slot family | Slots | Options | Systems | Additional system requirements |
 | --- | ---: | ---: | --- | --- |
@@ -91,8 +92,8 @@ One-option families: Loading Bay, Hangar, Cargo Storage.
 | Gunship | Weapon | 1 | Ballistic Cannon; Twin Cannon; Rotary Cannon; Scatter Gun; Mining Beam; Plasma Cutter | Ballistic Cannon: Always available; Twin Cannon: Always available; Rotary Cannon: Advanced Logistics; Scatter Gun: Exploration; Mining Beam: Extraction Concession; Plasma Cutter: Hull Enhancement |
 | Gunship | Sensors | 1 | Forward Effector; Cargo Storage; Hull | Forward Effector: Always available; Cargo Storage: Always available; Hull: Always available |
 | Gunship | Utilities | 1 | Hull; Cargo Storage; Shield Generator; Torpedo System | Hull: Always available; Cargo Storage: Always available; Shield Generator: Always available; Torpedo System: Always available |
-| Schooner | Effectors | 1 | Effector Array; Long Range Effectors; Heavy Duty Effectors; Industrial Effectors | Effector Array: Always available; Long Range Effectors: Advanced Logistics; Heavy Duty Effectors: Mass Storage; Industrial Effectors: Field Manipulators |
-| Schooner | Systems | 2 | Resources Scanner; Shield Extension; Forcefield Generator; Sensor Array | Resources Scanner: Always available; Shield Extension: Science; Forcefield Generator: Hull Enhancement; Sensor Array: Always available |
+| Surveyor | Effectors | 1 | Effector Array; Long Range Effectors; Heavy Duty Effectors; Industrial Effectors | Effector Array: Always available; Long Range Effectors: Advanced Logistics; Heavy Duty Effectors: Mass Storage; Industrial Effectors: Field Manipulators |
+| Surveyor | Systems | 2 | Resources Scanner; Shield Extension; Forcefield Generator; Sensor Array | Resources Scanner: Always available; Shield Extension: Science; Forcefield Generator: Hull Enhancement; Sensor Array: Always available |
 
 ## Light ships and platforms
 
