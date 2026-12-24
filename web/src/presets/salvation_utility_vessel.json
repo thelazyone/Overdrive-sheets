@@ -68,7 +68,7 @@
             "areas": [
               {
                 "name": "",
-                "description": "Board 1 Crew up to 3 DU",
+                "description": "Board 1 Crew from this System\nwithin 3 DU",
                 "cost": {
                   "energy": 1,
                   "crew": 1
@@ -94,9 +94,9 @@
           "areas": [
             {
               "name": "",
-              "description": "Control 4 for this Round",
+              "description": "Scan one Object.\nControl 4 until the end of the round.",
               "cost": {
-                "energy": 0,
+                "energy": 1,
                 "crew": 1
               }
             }

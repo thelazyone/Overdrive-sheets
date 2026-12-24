@@ -14,7 +14,7 @@ export function applyAlphaProfiles(doc:DeckDocument){
     deck.cards.push({id:crypto.randomUUID(),copies:1,artwork:{kind:'none'},
       content:{...source.content,traits:[],heading:'',body:'',points:'',...fields}});
   }
-  update('character','Old Salt',{traits:['Military','Exploration'],heading:'Passive',body:'The Capital Ship cannot issue commands during Approach.'});
+  update('character','Old Salt',{traits:['Military','Exploration'],command:3,heading:'Passive',body:'The Capital Ship cannot issue commands during Approach.'});
   update('character','Geologist',{heading:'Passive'});
   update('character','Fusor Specialist',{heading:'Passive'});
   update('character','Comms Officer',{title:'Comms Specialist',officer:false});

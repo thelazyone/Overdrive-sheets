@@ -306,7 +306,7 @@
   },
   "quarters": {
     "name": "Quarters",
-    "rules": "Crew: 3",
+    "rules": "Crew: 5",
     "med_bay": 1
   }
 }
