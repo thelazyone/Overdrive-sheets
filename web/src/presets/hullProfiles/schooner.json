@@ -1,0 +1,61 @@
+{
+  "cargoCapacity": 3,
+  "bridge": {
+    "kind": "generic",
+    "name": "Control Bridge",
+    "rules": "",
+    "hull": true,
+    "life_support": true,
+    "areas": [{
+      "description": "Friendly vessels within 2 DU get +1 to hit during Combat",
+      "cost": {"crew": 1, "energy": 1}
+    }]
+  },
+  "secondaryFusor": {
+    "kind": "generic",
+    "name": "Secondary Fusor",
+    "electronics": true,
+    "rules": "+2 production",
+    "areas": []
+  },
+  "systemOptions": {
+    "Effector Array": {
+      "kind": "generic",
+      "name": "Effector Array",
+      "electronics": true,
+      "life_support": true,
+      "areas": [{"description": "Displace (M) 2 DU", "cost": {"energy": 2}}]
+    },
+    "Field Extender": {
+      "kind": "generic",
+      "name": "Field Extender",
+      "electronics": true,
+      "areas": [{
+        "description": "Displace (S) 2 DU.\nGain +1 Control until the end of the round.",
+        "cost": {"crew": 1, "energy": 1}
+      }]
+    },
+    "Resource Scanner": {
+      "kind": "generic",
+      "name": "Resource Scanner",
+      "electronics": true,
+      "areas": [{"description": "Scan one Object", "cost": {"crew": 1}}]
+    }
+  },
+  "shields": {
+    "name": "Shields",
+    "rules": "Front maximum 6; recharge at 2, 4, 5 and 6. Rear maximum 4; recharge at 2, 3 and 4.",
+    "front": [1, 1, 0, 0],
+    "rear": [1, 0, 0]
+  },
+  "reactor": {
+    "name": "Reactor",
+    "rules": "Energy Production: 2",
+    "circles": 4
+  },
+  "quarters": {
+    "name": "Quarters",
+    "rules": "Crew: 3",
+    "med_bay": 1
+  }
+}

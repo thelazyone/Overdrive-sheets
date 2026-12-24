@@ -11,6 +11,7 @@ assert.deepEqual(byId.contracting.parents,['habitat','hull','squadrons']);
 assert.deepEqual(byId.fire.parents,['contracting']);
 assert.deepEqual(byId.ordnance.parents,['squadrons']);
 const state = {...fresh(),traits:['Trade','Science'] as ('Trade'|'Science')[]};
+assert.deepEqual(parseWorkbench({...state,traits:['Science','Diplomacy']}).traits,['Science','Industry']);
 assert.equal(purchaseReason('commercial',state),'');
 assert.match(purchaseReason('commercial',fresh()),/two traits/);
 assert.match(purchaseReason('extraction',state),/Commercial Permit/);
@@ -123,8 +124,8 @@ assert.equal(authoredWeapons.some(w=>w.id==='weapon:dual_flak_battery'),false);
 assert.equal(sharedWeapon({...item,name:'Dual Flak Battery'}),undefined);
 assert.equal(sharedWeapon({...item,name:'Flak Battery'}),undefined);
 
-assert.deepEqual(slotGroups(authoredSystems,'hull:hierarchy_gunship').map(g=>[g.name,g.count,g.options.length]),[['Weapon',1,6],['Sensors',1,3],['Utilities',1,4]]);
-assert.deepEqual(requirementFor(fresh(),'hull:hierarchy_gunship').traits,['Military','Diplomacy']);
+assert.deepEqual(slotGroups(authoredSystems,'hull:hierarchy_gunship').map(g=>[g.name,g.count,g.options.length]),[['Weapon',1,6],['Sensors',1,3],['Utilities',1,5]]);
+assert.deepEqual(requirementFor(fresh(),'hull:hierarchy_gunship').traits,['Military','Industry']);
 assert.equal(sharedWeapon({...item,name:'EMP Emitter'})?.id,'weapon:emp_emitter');
 
 const gunshipMining = authoredSystems.find(i=>i.shipId==='hull:hierarchy_gunship'&&i.name==='Mining Beam')!;
@@ -143,12 +144,12 @@ for(const name of ['Forward Effector','Cargo Storage','Hull','Shield Generator',
 }
 
 const schoonerGroups=slotGroups(authoredSystems,'hull:schooner');
-assert.deepEqual(schoonerGroups.map(g=>[g.name,g.count,g.options.length]),[['Effectors',1,4],['Systems',2,4]]);
+assert.deepEqual(schoonerGroups.map(g=>[g.name,g.count,g.options.length]),[['Effectors',1,5],['Systems',2,5]]);
 assert.deepEqual(requirementFor(fresh(),'hull:schooner/systems/shield_extension').traits,['Science']);
 assert.equal(requirementFor(fresh(),'hull:schooner/systems/sensor_array').defined,true);
 
 for(const [name,gate] of [['long_range_effectors','logistics'],['heavy_duty_effectors','storage'],['industrial_effectors','fields']])assert.deepEqual(requirementFor(fresh(),`hull:schooner/effectors/${name}`).upgrades,[gate]);
-assert.deepEqual(schoonerGroups.find(g=>g.name==='Systems')!.options.map(i=>i.name),['Resources Scanner','Shield Extension','Forcefield Generator','Sensor Array']);
+assert.deepEqual(schoonerGroups.find(g=>g.name==='Systems')!.options.map(i=>i.name),['Resource Scanner','Field Extender','Shield Extension','Forcefield Generator','Sensor Array']);
 
 for(const id of ['preset:providence_salvager/core/1/2','hull:schooner/systems/forcefield_generator']) {
  assert.deepEqual(requirementFor(fresh(),id).traits,[]);

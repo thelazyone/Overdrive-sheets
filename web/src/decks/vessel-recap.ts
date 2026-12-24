@@ -4,7 +4,7 @@ import type { Assets } from '../studio/assets';
 import type { Measure } from '../studio/render';
 import { escapeXML, wrapBody } from '../studio/render';
 import { roundedContour, type Point } from '../studio/rounded-contour';
-import { statText } from '../studio/stat-symbols';
+import { standaloneOnePath, statText } from '../studio/stat-symbols';
 import {shootingSymbol,movementSymbol} from '../studio/action-symbols';
 import type { DeckDocument } from './model';
 
@@ -84,7 +84,7 @@ export function renderVesselRecap(doc: DeckDocument, assets: Assets, measure: Me
     const shield=row.c.points||'1';
     if(shield==='1'){
       const gh=hh*.69;
-      parts.push(`<path d="M0 26L28 0H50V100H28V31L15 44Z" transform="translate(${hx-gh*.31} ${cy-gh/2}) scale(${gh/100})" fill="${bg}"/>`);
+      parts.push(`<path d="${standaloneOnePath}" transform="translate(${hx-gh*.31} ${cy-gh/2}) scale(${gh/100})" fill="${bg}"/>`);
     }else parts.push(statText(shield,hx,cy,hh*.85,hw*.62,hh*.9,bg,weight,measure));
     const movementWidth=statHeight*3.1, mx=first-headerInset-movementWidth, my=cy-statHeight/2;
     const chevronGap=statHeight*.12, thick=statHeight*.18;

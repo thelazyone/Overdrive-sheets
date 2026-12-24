@@ -112,13 +112,8 @@ Workspace and selected tabs (including Console & systems) persist across refresh
 
 Vessel cards have independent Normal action and Charged action checkboxes, each with collapsible attack settings. Disabled actions retain their values. One enabled action is centered; two are stacked with the charged action below in an accent-colored band, reversed attack colors, and a vertical CHARGE label. Existing documents keep their normal action enabled and charge disabled.
 
-Character reference roster (2026-12-07): new documents include Guild Attaché plus
-Comms Officer, Artillery Expert, Quartermaster, Machinist, Medic, Mechanic, and
-Reactor Specialist. The seven crew effects follow the supplied reference;
-Gunner and Charismatic Officer are omitted. All start with artwork unset and
-retain the original image frame, decorated divider, and lower rules panel.
-Medic has a Med Bay slot using the console cross and an 8.75 mm token square.
-Load crew reference cards merges the seven crew entries into an existing document, preserving other characters, artwork and styles; it removes only Gunner and Charismatic Officer.
+New documents include Guild Attaché and eight crew reference cards, including Comms Specialist and Gunner. Loading the crew reference updates the old Comms Officer name and preserves existing card identities and artwork. Gunner uses Military and Exploration. Medic has a Med Bay slot.
+New cards and duplicates use the first available number in their family (CHR, OBJ, VSL, SQN or OVDR). The printed code is independent of the internal ID.
 The Med Bay slot checkbox is editable per card.
 
 Crop outer margins uses PDF page size (%) rather than trimming to the tightest

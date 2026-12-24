@@ -35,7 +35,7 @@ The current schema stores complete system options inside each class. A library I
 
 Rules prose lives in `../overdrive-book/book/sections/`. Unresolved contradictions are listed in `book/CONFLICTS.md`.
 
-- Players choose two of five traits: Trade, Military, Exploration, Science, Diplomacy. A listed trait requirement is satisfied by at least one matching trait.
+- Players choose two of five traits: Trade, Military, Exploration, Science, Industry. A listed trait requirement is satisfied by at least one matching trait.
 - Basic Charter Benefits starts unlocked. Further Charter upgrades require payment and connection to at least one previously unlocked upgrade. Preserve the actual graph, not an invented linear tier system.
 - Vessel and system access can also depend on Charter unlocks and stakeholder reputation. Trait access alone is insufficient.
 - Access to a system does not imply that every hull can fit it: enforce its class/slot options as well.
@@ -223,3 +223,5 @@ Book source reconciliation (2026-12-10): The Markdown manuscript is now the pros
 Book formats (2026-12-11): The book workshop selects Full book (`book/book.md`) or Alpha rules (`book/alpha.md`). Both manifests reference the same chapter files; shared prose, styles and parameters remain single sources. Alpha-only introduction, Test Fleets and Test Missions contain author placeholders. PDF export accepts `--book=alpha`. Existing rules, profiles and sandbox consumers are unchanged.
 
 Alpha composition correction (2026-12-11): `book/alpha.md` retains every full-manuscript chapter from Reclaim And Prospect through Campaign Play in order, preceded by Alpha Release. Alpha-only fleet lists and three missions follow, transcribed from v0.7 pages 26–30 with historical wording, values, unfinished notes and setup diagrams. They await deliberate v0.8 adaptation and do not replace canonical profiles. Full-book chapter sources are unchanged.
+
+Industry replaces Diplomacy (2026-12-22). Existing Diplomacy requirements transfer to Industry pending designer review. Science stays separate. Studio, Charter sheets and book tables share the supplied industry_trait.png and its crop bounds. The book uses /charter-header for the shared registry and sections A and B through the plain closing divider. The separate static trait illustration stays omitted.

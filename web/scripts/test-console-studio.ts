@@ -30,7 +30,8 @@ for (const ship of consoleShips) for (const mode of ['color', 'low-color', 'prin
 }
 assert.equal(JSON.stringify(consoleShips), original, 'Style previews never mutate catalog records');
 for (const count of [1, 2, 3]) assert.ok(capPositions.has(count), `Preview covers ${count} requisites`);
-assert.ok(capPositions.get(1)! > capPositions.get(2)! && capPositions.get(2)! > capPositions.get(3)!, 'Slope moves left as the requisite group grows');
+assert.ok(capPositions.get(1)! > capPositions.get(2)!);
+assert.equal(capPositions.get(2),capPositions.get(3),'Three requisites use a two-column cap');
 d.console.output = 'systems';
 assert.deepEqual(dimensions(d), {width: 210, height: 148, rounded: false}, 'Legacy output selection does not change the combined editor');
 assert.equal(renderCard(d, assets, measure, 'bleed', true).width, 220);

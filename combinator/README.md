@@ -15,7 +15,7 @@ python combinator/combinator.py
 
 ## How it works
 
-- Five traits: **Trade**, **Military**, **Exploration**, **Science**, **Diplomacy**.
+- Five traits: **Trade**, **Military**, **Exploration**, **Science**, **Industry**.
 - Each player picks 2 of the 5 → 10 distinct combinations.
 - Each ship / system has zero or more required traits. An item is available
   if it has no requirements *or* at least one of its required traits is in

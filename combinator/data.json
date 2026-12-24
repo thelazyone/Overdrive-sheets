@@ -5,7 +5,7 @@
       "traits": [
         "Trade",
         "Exploration",
-        "Diplomacy"
+        "Industry"
       ],
       "systems": [
         {
@@ -43,7 +43,7 @@
       "name": "Presumption class Battlecruiser",
       "traits": [
         "Military",
-        "Diplomacy"
+        "Industry"
       ],
       "systems": []
     },

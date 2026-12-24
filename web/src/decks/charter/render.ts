@@ -32,7 +32,7 @@ function logoFingerprint(source:string) {
 }
 
 // Coordinates in tenths of a millimetre. Card typography and rail details retain their print size.
-export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia, measure: Measure) {
+export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia, measure: Measure, view: 'full' | 'header' = 'full') {
   const style = doc.decks.character.style, p = style.parameters;
   const color = doc.mode === 'color';
   const { background: bg, text: ink, light: secondary, dark: panelColor } = style.palettes[color ? 'color' : 'print'];
@@ -396,6 +396,20 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
     const y=noteBottomEdge-(warning.length-1-i)*noteStep;
     out.push(`<text x="${right-pad}" y="${y}" text-anchor="end" font-family="StudioBody" font-weight="700" font-size="${noteSize}" fill="${light}">${escapeXML(text)}</text>`);
   });
+  function insertCaption(text:string,railY:number,width:number,onRight=false) {
+    const available=width-left-inside-cut;
+    const w=Math.min(available,measure(text,noteSize,false,700));
+    label(text,onRight?right-pad-w:left,railY+dividerGap+noteInk.ascent,noteSize,w,light);
+  }
+  insertCaption('THE PURSUANT HEREBY CERTIFIES THE ACCURACY OF THE ENTITY RECORD AND SCOPE OF OPERATIONS',registryEnd,bandWidth);
+  insertCaption('THE RESPONDENT SHALL SELF-DECLARE TWO OPERATIONAL TRAITS UNDER SECTION B OF THIS CHARTER',registryEnd,bandWidth,true);
+  if (view === 'header') {
+    // The manuscript shows only the registry and sections A/B, with a plain closing rail.
+    rail(headerEnd);
+    const height=headerEnd+margin;
+    out[0]=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 ${height}" role="img" aria-label="Outer System Resource Salvage Charter, registry and traits" style="display:block;width:100%;height:auto;overflow:hidden">`;
+    return out.join('')+'</svg>';
+  }
   const licenseRail='RPA > CONDITIONAL LICENSE > TRANSFER PROHIBITED';
   rail(headerEnd,licenseRail,1480*.48);
   const upgradeTop=headerEnd+bandOffset;
@@ -408,15 +422,8 @@ export function renderCharter(doc: DeckDocument, assets: Assets, logos: Insignia
   const levelSize=Math.min(registrySize,levelSpace*100/measure(levelText,100,true,p.titleWeight));
   const levelCaps=capitals(levelSize);
   const upgradeBottom=subtitleTop+noteInk.ascent+noteInk.descent+spacing;
-  function insertCaption(text:string,railY:number,width:number,onRight=false) {
-    const available=width-left-inside-cut;
-    const w=Math.min(available,measure(text,noteSize,false,700));
-    label(text,onRight?right-pad-w:left,railY+dividerGap+noteInk.ascent,noteSize,w,light);
-  }
   insertBand(upgradeTop,upgradeTop+caps.height+2*spacing,false,upgradeWidth);
   bandTitle('CHARTER UPGRADES',upgradeTop+spacing+caps.ascent);
-  insertCaption('THE PURSUANT HEREBY CERTIFIES THE ACCURACY OF THE ENTITY RECORD AND SCOPE OF OPERATIONS',registryEnd,bandWidth);
-  insertCaption('THE RESPONDENT SHALL SELF-DECLARE TWO OPERATIONAL TRAITS UNDER SECTION B OF THIS CHARTER',registryEnd,bandWidth,true);
   const requirement='THE PURSUANT MUST PAY IN ADVANCE FOR ALL CHARTER UPGRADES. NO REFUNDS SHALL BE ISSUED.';
   insertCaption(requirement,headerEnd,upgradeWidth);
   const levelX=right-pad-line/2-levelWidth;

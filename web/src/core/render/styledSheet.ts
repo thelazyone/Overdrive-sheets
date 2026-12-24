@@ -9,9 +9,12 @@ import type { Assets } from '../../studio/assets';
 import type { Measure } from '../../studio/render';
 
 export type SheetColorMode = Design['mode'];
-export function sheetDesign(mode: SheetColorMode = 'color') {
+export function sheetDesign(mode: SheetColorMode = 'color', presetId?: string) {
   const design = newDesign();
   design.layout = 'console'; design.mode = mode;
+  if (presetId === 'contemplation_escort_vessel') {
+    Object.assign(design.console, {featureSize:2.55, bodySize:2.5, iconSize:2.65, actionGap:.25});
+  }
   return design;
 }
 /** Millimeter coordinates, using exactly the console's column widths and slot heights. */
@@ -30,7 +33,7 @@ export function styledModularPages(ship: Ship, design = sheetDesign(), bleed = f
   return pages;
 }
 export function renderStyledSheet(ship: Ship, mode: SheetMode, assets: Assets, measure: Measure, color: SheetColorMode = 'color', page?: TilePage, prefix = 'sheet', bleed = false) {
-  const sheet = renderConsole(sheetDesign(color), assets, measure, prefix, bleed && !page, false, {
+  const sheet = renderConsole(sheetDesign(color, ship.presetId), assets, measure, prefix, bleed && !page, false, {
     tileBleed: bleed && page ? 5 : 0,
     ship, fitting: mode,
     tiles: page?.map(({tile, x, y, box}) => ({system: tile.system, column: tile.column, x, y, height: box.height})),

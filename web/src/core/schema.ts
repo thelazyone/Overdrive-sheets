@@ -66,6 +66,7 @@ export type SpeedSlot = z.infer<typeof SpeedSlotSchema>;
 
 /** Fields common to every system kind. */
 const SystemBaseSchema = z.object({
+  cargoBonus: z.number().int().nonnegative().optional(),
   name: z.string(),
   rules: z.string().optional(),
   shieldTrack: z.array(z.enum(["off", "recharge", "external"])).min(1).max(3).optional(),
@@ -165,6 +166,8 @@ export function placeholderTextForUnresolvedRef(ref: SystemRef): string {
 // ---------------------------------------------------------------------------
 
 export const ShipSchema = z.object({
+  /** Class value only. Fitting bonuses are derived, never saved in this number. */
+  cargoCapacity: z.number().int().nonnegative().optional(),
   /** The ship's in-game name, shown at the top of the sheet. Templates ship
    *  this as e.g. "Unnamed Ship" so users rename their instance. */
   name: z.string().default("Unnamed Ship"),
@@ -184,6 +187,19 @@ export const ShipSchema = z.object({
   }),
 });
 export type Ship = z.infer<typeof ShipSchema>;
+
+/** Only systems actually printed on the console contribute to its total. */
+export function cargoLabel(ship: Ship, fitted: (ref: SystemRef, index: number, column: SystemRef[]) => System | null | undefined = resolveRef): string {
+  if (ship.cargoCapacity == null) return "CARGO (?)";
+  let total = ship.cargoCapacity;
+  for (const column of Object.values(ship.sections)) {
+    column.forEach((ref, i) => {
+      const system = ref.kind === "system" ? ref.system : fitted(ref, i, column);
+      total += system?.cargoBonus ?? 0;
+    });
+  }
+  return 'CARGO (' + total + ')';
+}
 
 export function cloneSystem(system: System): System {
   return SystemSchema.parse(JSON.parse(JSON.stringify(system)));
@@ -469,6 +485,7 @@ export function exportShipDocument(ship: Ship): Record<string, unknown> {
     name: ship.name,
     description: ship.description,
     label: ship.label,
+    cargoCapacity: ship.cargoCapacity,
     shields: { ...ship.shields },
     reactor: { ...ship.reactor },
     quarters: { ...ship.quarters },

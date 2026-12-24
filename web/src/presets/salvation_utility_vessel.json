@@ -1,4 +1,5 @@
 {
+  "cargoCapacity": 5,
   "name": "Unnamed Ship",
   "description": "Salvation Class Utility Vessel",
   "label": "Salvation Utility Vessel",
@@ -67,7 +68,7 @@
             "areas": [
               {
                 "name": "",
-                "description": "Board 1 up to 3 DU",
+                "description": "Board 1 Crew up to 3 DU",
                 "cost": {
                   "energy": 1,
                   "crew": 1
@@ -87,8 +88,8 @@
           "rules": "",
           "weapon": false,
           "main": false,
-          "hull": false,
-          "electronics": true,
+          "hull": true,
+          "electronics": false,
           "life_support": true,
           "areas": [
             {
@@ -191,8 +192,8 @@
           "rules": "",
           "weapon": false,
           "main": false,
-          "hull": false,
-          "electronics": true,
+          "hull": true,
+          "electronics": false,
           "life_support": true,
           "areas": [
             {
@@ -300,12 +301,13 @@
           {
             "kind": "generic",
             "name": "Cargo Storage",
-            "rules": "",
+            "cargoBonus": 4,
+            "rules": "+4 Cargo (already applied)",
             "weapon": false,
             "main": false,
             "hull": true,
             "electronics": false,
-            "life_support": false,
+            "life_support": true,
             "areas": []
           }
         ]
@@ -315,6 +317,6 @@
   "quarters": {
     "name": "Quarters",
     "rules": "Crew: 5",
-    "med_bay": 1
+    "med_bay": 2
   }
 }

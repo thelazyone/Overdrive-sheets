@@ -184,6 +184,9 @@ cython_debug/
 
 # Local card previews and user artwork snapshots
 /web/tmp/
+/tmp/alpha-lib/
+/tmp/alpha-print/
+/output/alpha-08F/
 
 # Historical book source inspection intermediates (active project: ../overdrive-book)
 /tmp/pdfs/book-source/

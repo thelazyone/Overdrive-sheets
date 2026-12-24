@@ -1,6 +1,9 @@
 import { roundedContour } from './rounded-contour';
 import type { Measure } from './render';
 
+// Angular standalone 1. Its optical centre is 31 units from the left at height 100.
+export const standaloneOnePath = 'M0 26L28 0H50V100H28V31L15 44Z';
+
 export const compactRange = (value: string) => value.replace(/(\d)\s*[-–—]\s*(?=\d)/g, '$1–');
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
 export function statTextWidth(value: string, size: number, weight: number, measure: Measure) {

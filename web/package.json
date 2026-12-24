@@ -7,6 +7,7 @@
   "description": "Overdrive card styles, decks and print sheets",
   "author": "Overdrive",
   "scripts": {
+    "print:alpha": "python scripts/alpha/generate.py",
     "report:charter": "tsx scripts/report-charter.ts",
     "test:charter": "tsx scripts/test-charter.ts",
     "test:sheets": "tsx scripts/test-styled-sheets.ts",

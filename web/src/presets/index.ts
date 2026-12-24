@@ -63,6 +63,25 @@ export const PRESETS: PresetEntry[] = [
   ...charterTemplates(),
 ];
 
+/** Upgrade old editor tabs and flat alpha overrides without replacing their fittings. */
+export function applyClassCargo(ship: Ship, presetId: string) {
+  const entry = PRESETS.find(p => p.id === presetId);
+  if (!entry) return;
+  const template = parseShipDocument(entry.data);
+  ship.cargoCapacity = template.cargoCapacity;
+  const systems = (s: Ship) => Object.values(s.sections).flat().flatMap(ref =>
+    ref.kind === "slot" ? ref.options : [ref.system]);
+  const bonuses = systems(template).filter(system => system.cargoBonus != null);
+  for (const system of systems(ship)) {
+    const source = bonuses.find(option => option.name === system.name);
+    if (!source) continue;
+    system.cargoBonus = source.cargoBonus;
+    if (!system.rules || /^(?:(?:profile|stats) pending|\+\d+ Cargo)/i.test(system.rules)) {
+      system.rules = source.rules;
+    }
+  }
+}
+
 // Only replace exact copies of the previous preset systems in existing editor tabs.
 export function refreshDamageProfiles(ship: Ship, presetId: string) {
   const prior: Record<string, { hull?: boolean; life_support?: boolean }> =

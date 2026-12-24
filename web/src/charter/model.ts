@@ -1,3 +1,4 @@
+import { traits as TRAITS, traitSchema } from '../traits';
 import { z } from 'zod';
 import graph from './upgrades.json';
 import content from './content.json';
@@ -7,13 +8,13 @@ export const vesselCategories = categories.vessels;
 export const weaponCategories = categories.weapons;
 export const advancementLevels = categories.advancement;
 
-export const TRAITS = ['Trade', 'Military', 'Exploration', 'Science', 'Diplomacy'] as const;
+export { TRAITS };
 export const upgrades = graph.upgrades;
 export const revision = graph.revision;
 export const byId = Object.fromEntries(upgrades.map(u => [u.id, u]));
 const upgradeId = z.string().refine(id => !!byId[id], 'Unknown Charter upgrade');
 export const requirementSchema = z.object({
-  defined: z.boolean(), traits: z.array(z.enum(TRAITS)), upgrades: z.array(upgradeId),
+  defined: z.boolean(), traits: z.array(traitSchema), upgrades: z.array(upgradeId),
   reputation: z.string().max(500),
 });
 export type Requirement = z.infer<typeof requirementSchema>;
@@ -107,7 +108,7 @@ export function slotGroups(items: Item[], shipId: string): {name:string;count:nu
 }
 export const workbenchSchema = z.object({
   format: z.literal('overdrive-charter-1'), graphRevision: z.literal(revision),
-  name: z.string().max(150), traits: z.array(z.enum(TRAITS)).max(2).refine(v => new Set(v).size === v.length),
+  name: z.string().max(150), traits: z.array(traitSchema).max(2).refine(v => new Set(v).size === v.length),
   budget: z.number().int().min(0).max(10000), purchased: z.array(upgradeId),
   requirements: z.record(requirementSchema),
   benefits: z.record(z.array(z.string().min(1).max(1000))).refine(v => Object.keys(v).every(id => !!byId[id])),

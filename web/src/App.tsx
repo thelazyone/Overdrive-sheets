@@ -77,7 +77,7 @@ import {
 import { imageArchive } from "./core/imageArchive";
 import { rasterizeShipSheetToJpegBlob } from "./core/render/exportSheetImage";
 import { waitForFonts } from "./core/render/measure";
-import { DEFAULT_PRESET_ID, PRESETS, refreshDamageProfiles } from "./presets";
+import { applyClassCargo, DEFAULT_PRESET_ID, PRESETS, refreshDamageProfiles } from "./presets";
 
 const PRESET_CATALOG: PresetCatalogEntry[] = PRESETS.map((p) => ({
   id: p.id,
@@ -166,6 +166,7 @@ function loadPersistedEditorState(): PersistedEditorPayload | null {
       const t = tab as Partial<ShipTabState>;
       if (t.ship == null || typeof t.presetId !== "string") continue;
       const ship = parseShipDocument(t.ship);
+      applyClassCargo(ship, t.presetId);
       if (data.version === 1) refreshDamageProfiles(ship, t.presetId);
       tabs.push({
         id:

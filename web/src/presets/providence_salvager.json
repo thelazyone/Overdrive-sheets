@@ -1,4 +1,5 @@
 {
+  "cargoCapacity": 5,
   "name": "Unnamed Ship",
   "description": "Providence Class Salvager",
   "label": "Providence Salvager",
@@ -175,7 +176,8 @@
           {
             "kind": "generic",
             "name": "Cargo Bay",
-            "rules": "Profile pending designer authoring.",
+            "cargoBonus": 4,
+            "rules": "+4 Cargo",
             "weapon": false,
             "areas": []
           }

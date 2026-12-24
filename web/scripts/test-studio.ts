@@ -314,7 +314,7 @@ assert.deepEqual(defaultParameters, suppliedPreset.parameters, 'Reset parameters
 assert.equal(suppliedPreset.parameters.inset, 43);
 assert.equal(suppliedPreset.parameters.titleWeight, 900);
 assert.equal(suppliedPreset.parameters.decorationTextSize, 5);
-assert.deepEqual(suppliedPreset.content.character.traits, ['Diplomacy', 'Military']);
+assert.deepEqual(suppliedPreset.content.character.traits, ['Industry', 'Military']);
 for (const layout of layouts) assert.ok(!/NaN|Infinity/.test(renderCard({ ...suppliedPreset, layout }, assets, measure).svg));
 
 const upperFields = newDesign();
@@ -432,7 +432,27 @@ assert.equal(overdriveUpdated.parameters.overdriveArtShare, 55);
 for (const key of ['inlineLeft', 'inlineDivider', 'inlineRight'] as const) assert.equal(overdriveUpdated.content.overdrive[key], overdriveUpdated.content.character[key]);
 const overdriveSVG = renderCard(overdriveUpdated, assets, measure).svg;
 assert.ok(!overdriveSVG.includes('data-decoration-column'));
-assert.ok(overdriveSVG.indexOf('Play this card') > overdriveSVG.indexOf('data-rpa-logo'), 'Body renders over the RPA decoration');
+assert.ok(!overdriveSVG.includes('data-rpa-logo'));
+assert.ok(overdriveSVG.includes('data-watermark="Military"'));
+assert.ok(overdriveSVG.indexOf('Play this card') > overdriveSVG.indexOf('data-watermark='));
+for (const mode of ['color','print'] as const) {
+  const choice = structuredClone(overdriveUpdated);
+  choice.mode = mode;
+  choice.content.overdrive.heading = 'APPROACH';
+  choice.content.overdrive.body = 'First\n**OR**\n**CONTACT**\nSecond';
+  Object.assign(choice.parameters,{overdriveArtShare:40,bodySize:30,bodyLineSpacings:{overdrive:0},leading:1,effectHeadingSize:32,effectHeadingGap:6});
+  const {svg} = renderCard(choice,assets,measure);
+  const labels = [...svg.replace(/<\/?tspan[^>]*>/g, '').matchAll(/<text x="[^"]+" y="([^"]+)" fill="([^"]+)" font-family="([^"]+)"[^>]*font-size="([^"]+)"[^>]*>(First|OR|Second|APPROACH|CONTACT)<\/text>/g)];
+  assert.deepEqual(labels.map(m=>m[5]),['APPROACH','First','OR','CONTACT','Second']);
+  assert.deepEqual(labels[0].slice(2,5),labels[3].slice(2,5));
+  assert.equal(labels[2][3],'StudioBody');
+  assert.equal(+labels[2][1]-+labels[1][1],60);
+  assert.equal(+labels[4][1]-+labels[2][1],60+32+6);
+}
+const generic = structuredClone(overdriveUpdated);
+generic.content.overdrive.traits = [];
+const genericSVG = renderCard(generic, assets, measure).svg;
+assert.ok(genericSVG.includes('data-watermark="Generic"') && genericSVG.includes('data-trait="Generic"'));
 
 assert.equal(overdriveUpdated.content.overdrive.title, 'AMBUSH');
 assert.equal(overdriveUpdated.content.overdrive.subtitle, 'OVERDRIVE');
@@ -446,8 +466,6 @@ assert.equal((renderCard(overdriveUpdated, assets, measure).svg.match(/data-trai
 
 const overdriveRail = renderCard(overdriveUpdated, assets, measure).svg;
 const knockout = overdriveRail.match(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]*data-barcode-rail-knockout/)!;
-const rpaBounds = overdriveRail.match(/data-rpa-logo="true" x="([^"]+)" y="([^"]+)" width="([^"]+)"/)!;
-assert.equal(+rpaBounds[1] - +knockout[1], overdriveUpdated.parameters.crossGap, 'RPA clearance matches cross spacing');
 const odDimensions = dimensions(overdriveUpdated);
 const odWidth = 1000 * odDimensions.width / Math.max(odDimensions.width, odDimensions.height);
 assert.ok(Math.abs(+knockout[1] + +knockout[3] - (odWidth - overdriveUpdated.parameters.inset - overdriveUpdated.console.line / .088 / 2)) < 1e-8, 'Barcode knockout stops before vertical junction stroke');

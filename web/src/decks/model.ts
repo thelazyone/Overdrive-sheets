@@ -1,6 +1,7 @@
+import { traitSchema } from '../traits';
 import { z } from 'zod';
 import { connected, upgrades } from '../charter/model';
-import { traits, contentSchema, designSchema, newDesign, type Design } from '../studio/model';
+import { contentSchema, designSchema, newDesign, type Design } from '../studio/model';
 
 export const deckTypes = ['character', 'objective', 'overdrive', 'vessel', 'squadron'] as const;
 export type DeckType = typeof deckTypes[number];
@@ -53,7 +54,7 @@ export const documentSchema = z.object({
   charterUpgrades:z.array(z.string()).max(upgrades.length).refine(ids=>ids.includes('basic') && connected(ids).length===ids.length).default(['basic']),
   charterReputation:z.array(reputationSchema).length(stakeholders.length).default(()=>stakeholders.map(()=>({}))),
   charterEntity: entitySchema.default({}),
-  charterTraits: z.array(z.enum(traits)).max(2).refine(values=>new Set(values).size===values.length).default([]),
+  charterTraits: z.array(traitSchema).max(2).refine(values=>new Set(values).size===values.length).default([]),
   charterUrl: z.string().max(2048).default(defaultCharterUrl),
   charterCompany: z.string().max(60).default(''),
   cropSheet: z.boolean().default(true),
@@ -90,6 +91,16 @@ export function cleanStyle(design: Design): Design {
   copy.symbolImage = '';
   return copy;
 }
+const prefixes:Record<DeckType,string>={character:'CHR',objective:'OBJ',overdrive:'OVDR',vessel:'VSL',squadron:'SQN'};
+export function cardCode(kind:DeckType, number:number){
+  return prefixes[kind]+'_'+String(number).padStart(2,'0');
+}
+export function nextCode(kind:DeckType, cards:Card[]){
+  const used=new Set(cards.map(c=>c.content.code.toUpperCase()));
+  let n=1;
+  while(used.has(cardCode(kind,n))) n++;
+  return cardCode(kind,n);
+}
 export function createCard(type: DeckType, style = newDesign()): Card {
   return { id: crypto.randomUUID(), copies: 1, content: cardContentSchema.parse({ ...style.content[type], imageHorizontal: 'center', imagePosition: 50, imageFit: 'cover' }), artwork: type === 'squadron' ? { kind: 'none' } : { kind: 'bundled', name: type } };
 }
@@ -106,29 +117,32 @@ export function createSquadronDeck() {
 export function createCharacterDeck(style = cleanStyle(newDesign())) {
   style = cleanStyle(style); style.layout = 'character';
   const entries = [
-    ['Comms Officer','Passive','+1 Control'],
+    ['Comms Specialist','Passive','+1 Control'],
     ['Artillery Expert','Single use','+2 to hit for one system'],
     ['Quartermaster','Pre battle','Add 1 Crew'],
     ['Machinist','Passive','Engine always counts as if there was 1 Crew'],
     ['Medic','Passive',''],
     ['Mechanic','Single use','Repair up to two systems'],
     ['Reactor Specialist','Passive','If there is Crew on the Reactor: +1 Energy'],
+    ['Gunner','Passive','The Capital Ship ignores the penalty for Selective Fire.'],
   ];
   const cards = entries.map(([title,heading,body], index) => {
     const card = createCard('character',style);
-    Object.assign(card.content,{title,heading,body,subtitle:'Crew',code:`CHR_${String(index<4 ? index+1 : index+2).padStart(2,'0')}`,traits:[],officer:false,medBay:title==='Medic'});
+    Object.assign(card.content,{title,heading,body,subtitle:'Character',code:cardCode('character',index+2),traits:title==='Gunner'?['Military','Exploration']:title==='Comms Specialist'?['Science']:[],officer:false,medBay:title==='Medic'});
     card.artwork={kind:'none'};
     return card;
   });
   const attache=createCard('character',style);
   attache.content=cardContentSchema.parse(newDesign().content.character);
   attache.artwork={kind:'none'};
+  attache.content.code=cardCode('character',1);
   cards.unshift(attache);
   return {style,cards};
 }
 export function applyCrewReference(deck: DeckDocument['decks']['character']) {
   const key = (title: string) => title.trim().toUpperCase();
-  deck.cards = deck.cards.filter(card => !['GUNNER', 'CHARISMATIC OFFICER'].includes(key(card.content.title)));
+  const comms=deck.cards.find(c=>key(c.content.title)==='COMMS OFFICER');
+  if(comms&&!deck.cards.some(c=>key(c.content.title)==='COMMS SPECIALIST'))comms.content.title='Comms Specialist';
   const references = createCharacterDeck(deck.style).cards.slice(1);
   const codes = new Set(deck.cards.map(card => card.content.code));
   for (const reference of references) {
@@ -136,6 +150,7 @@ export function applyCrewReference(deck: DeckDocument['decks']['character']) {
     if (existing) {
       const { heading, body, subtitle, medBay } = reference.content;
       Object.assign(existing.content, { heading, body, subtitle, medBay });
+      if(reference.content.title==='Gunner')Object.assign(existing.content,{traits:reference.content.traits,officer:false});
     } else {
       let index = 1;
       while (codes.has(`CHR_${String(index).padStart(2, '0')}`)) index++;

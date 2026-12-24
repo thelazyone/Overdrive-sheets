@@ -1,5 +1,5 @@
 import { medBayCross } from './medbay-symbol';
-import { normalizeShieldGenerator } from '../core/schema';
+import { cargoLabel, normalizeShieldGenerator } from '../core/schema';
 import { compactRange, statTextWidth } from './stat-symbols';
 import {shootingSymbol,movementSymbol,firingArc} from './action-symbols';
 import { damageArtwork } from './damage-artwork';
@@ -73,9 +73,12 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const firstCost = system.areas[0]?.cost;
     const firstCount = (firstCost?.energy || 0) + (firstCost?.crew || 0);
     const costPitch = p.iconSize + 2*p.crossGap;
+    const costColumns = (count:number) => count === 3 ? 2 : count;
+    const triangleDrop = costPitch * Math.sqrt(3)/2;
+    const firstColumns = costColumns(firstCount);
     const panelTop = top+.8;
     const capTop = top-p.iconSize/2-panelMargin;
-    const capLeft = panelRight-panelMargin-.45-p.iconSize-Math.max(0, firstCount-1)*costPitch;
+    const capLeft = panelRight-panelMargin-.45-p.iconSize-Math.max(0, firstColumns-1)*costPitch;
     const slopeStart = capLeft-(panelTop-capTop)*Math.tan(Math.PI/6);
     // Stop before the raised requirement cap; the right cross remains standalone.
     const railStart = inset+(p.markers && column !== 'right' ? p.markerWidth+p.crossGap : 0);
@@ -122,7 +125,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
       if (systemsOnly || source.tiles) out += marking;
       else consoleChevrons.push(`<g transform="translate(${x} ${y})">${marking}</g>`);
     }
-    const title = system.name.toUpperCase(), maxTitle = right - left - Math.max(9, firstCount*costPitch + p.cross + p.crossGap);
+    const title = system.name.toUpperCase(), maxTitle = right - left - Math.max(9, firstColumns*costPitch + p.cross + p.crossGap);
     const fitted = p.featureSize;
     if (measure(title, fitted, true, d.parameters.titleWeight) > maxTitle) warnings.push(`${system.name}: title exceeds its available width at the shared physical size.`);
     const titleInk = measure.ink?.(title, fitted, d.parameters.titleWeight) ?? { ascent: fitted*.75, descent: fitted*.2 };
@@ -139,13 +142,19 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     const engineLabelBottom = panelTop+4.8;
     const engineSlotY = engineLabelBottom+.3, engineSlotSize = 8;
     let cy = panelTop+innerPadding;
-    const wrap = (value: string, width: number) => {
+    const wrap = (value: string, width: number) => value.split(/\r?\n/).flatMap(paragraph => {
       const lines: string[] = []; let row = '';
-      for (const word of value.split(/\s+/).filter(Boolean)) { if (row && measure(`${row} ${word}`, p.bodySize, false, 600) > width) { lines.push(row); row = ''; } row += (row ? ' ' : '') + word; }
+      for (const word of paragraph.split(/\s+/).filter(Boolean)) { if (row && measure(`${row} ${word}`, p.bodySize, false, 600) > width) { lines.push(row); row = ''; } row += (row ? ' ' : '') + word; }
       if (row) lines.push(row); return lines;
-    };
+    });
+    const lineHeight = Math.max(p.bodySize * .85, p.bodySize * d.parameters.leading + d.parameters.lineSpacing * CARD_UNIT_MM + .35);
     const body = (value: string, bx = left, width = contentRight - left) => {
-      for (const row of wrap(value, width)) { cy += Math.max(p.bodySize * .85, p.bodySize * d.parameters.leading + d.parameters.lineSpacing * CARD_UNIT_MM + .35); out += text(bx, cy, row, p.bodySize); }
+      const available = firstCount===3 && cy < top+triangleDrop+p.iconSize/2
+        ? Math.min(width,capLeft-bx) : width;
+      for (const [index, row] of wrap(value, available).entries()) {
+        cy += lineHeight + (index ? .35 : 0);
+        out += text(bx, cy, row, p.bodySize);
+      }
     };
     const auxProduction = system.rules?.match(/^\+(\d+)\s+production$/i)?.[1];
     if (auxProduction) {
@@ -189,11 +198,13 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
       if (totalWidth > availableWidth+.001) warnings.push(`${system.name}: configuration controls exceed the available width.`);
       if (controlsBottom > th-.35) warnings.push(`${system.name}: driving controls exceed the bottom clearance. Adjust symbol spacing or size.`);
     }
+    const trackOnly = !!system.shieldTrack?.length && !system.rules && !system.areas.length;
     if (system.shieldTrack && system.kind !== 'engine') {
       const scale = 25.4/300, radius = SHIELD_RADIUS*scale, flats = SHIELD_FLATS*scale;
       const gap = 2.5, trackWidth = system.shieldTrack.length*flats+(system.shieldTrack.length-1)*gap;
       const trackLeft = (panelLeft+panelRight-trackWidth)/2;
-      const top = Math.max(cy+.6, (panelTop+panelBottom-2*radius)/2);
+      const centeredTop = (panelTop+panelBottom-2*radius)/2;
+      const top = trackOnly ? centeredTop : Math.max(cy+.6, centeredTop);
       out += '<g data-system-shield-track="horizontal">';
       system.shieldTrack.forEach((step, index) => {
         const cx = trackLeft+flats/2+index*(flats+gap), centerY = top+radius;
@@ -215,13 +226,17 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
       ];
       const costY = index === 0 ? top : rowY;
       const costRight = panelRight - panelMargin - p.iconSize/2;
-      const costLeft = costRight - Math.max(0, costs.length-1)*costPitch;
+      const costLeft = costRight - Math.max(0, costColumns(costs.length)-1)*costPitch;
       if (costs.length && costLeft-p.iconSize/2 < left) warnings.push(`${system.name}: repeated requisite symbols exceed the available row width.`);
       if (index > 0 && costs.length) {
         out += `<path d="M${left} ${costY}H${right}" stroke="${pal.light}" stroke-width="${p.line}"/>`;
-        cy += p.iconSize + p.actionGap;
+        cy += p.iconSize + p.actionGap + (costs.length===3 ? triangleDrop : 0);
       }
-      costs.forEach((kind, i) => { out += requisite(kind, costLeft+i*costPitch, costY, index > 0); });
+      costs.forEach((kind, i) => {
+        const lower = costs.length===3 && i===2;
+        out += requisite(kind, lower ? (costLeft+costRight)/2 : costLeft+i*costPitch,
+          lower ? costY+triangleDrop : costY, index>0 && !lower);
+      });
       if (system.kind === 'engine') continue;
       if (action.shoot) {
         const symbolHeight = p.iconSize*weaponScale, rangeHeight = symbolHeight;
@@ -258,7 +273,6 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
         const rowTop = cy, textLeft = left+arcDiameter+1;
         out += arc(left+arcDiameter/2, rowTop+arcDiameter/2, action.arc.start, action.arc.end);
         if (action.description && !action.shoot) {
-          const lineHeight = Math.max(p.bodySize*.85, p.bodySize*d.parameters.leading+d.parameters.lineSpacing*CARD_UNIT_MM+.35);
           cy = rowTop+arcDiameter/2+p.bodySize*.3-lineHeight;
           body(presentationText(action.description), textLeft, contentRight-textLeft);
         }
@@ -275,7 +289,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
       if (measure(label, p.bodySize, false, d.parameters.weight) > contentRight-left) warnings.push(`${system.name}: configuration label exceeds the panel width.`);
       if (ink.ascent+ink.descent > engineLabelBottom-panelTop-.7) warnings.push(`${system.name}: configuration label exceeds the panel height.`);
     }
-    const contentDescent = measure.bodyInk?.('Ag', p.bodySize, d.parameters.weight)?.descent ?? p.bodySize*.2;
+    const contentDescent = trackOnly ? 0 : (measure.bodyInk?.('Ag', p.bodySize, d.parameters.weight)?.descent ?? p.bodySize*.2);
     if (system.kind !== 'engine' && cy + contentDescent > panelBottom-innerPadding) warnings.push(`${system.name}: content exceeds the fixed panel's bottom padding. Adjust content or spacing.`);
     if (damageSymbols.length) {
       const symbolGap = .65, damageEdgePadding = .7, totalHeight = damageSymbols.length*damageIconSize+(damageSymbols.length-1)*symbolGap;
@@ -451,15 +465,23 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     }
     parts.push(`<g data-medbay-label="true" transform="translate(${medLabelX} ${quartersSquareTop+quartersSquareSize/2}) rotate(90)">${text(0, 0, 'MEDBAY', p.sizeLabelSize, true, pal.text, 'middle', featureTracking)}</g></g>`);
     const quartersParts = parts.splice(quartersPartStart);
-    const edgeLabelWidth = Math.max(...['BOARDING', 'CARGO', 'CHARACTERS'].map(label => measure(label, p.featureSize, true, cp.titleWeight))) + 4;
+    const sample = !source.ship && p.sample ? systemSamples(p.ship).find(s => s.id === p.sample)?.system : undefined;
+    function fittedOption(ref: Ship['sections']['left'][number], index: number, column: Ship['sections']['left']) {
+      if (ref.kind === 'system') return ref.system;
+      const filled = source.fitting ? source.fitting === 'custom' && ref.selectedIndex != null
+        : p.filled && index === column.findIndex(slot => slot.kind === 'slot');
+      return filled ? sample ?? ref.options[ref.selectedIndex ?? 0] : undefined;
+    }
+    const cargo = cargoLabel(ship, fittedOption);
+    const edgeLabelWidth = Math.max(...['BOARDING', cargo, 'CHARACTERS'].map(label => measure(label, p.featureSize, true, cp.titleWeight))) + 4;
     const edgePadding = 10 * CARD_UNIT_MM;
     // Align the actual uppercase glyph ink to the safe boundary, not the font em box.
     const pagePadding = safeInset;
     const edgeInk = (label: string) => measure.ink?.(label, p.featureSize, cp.titleWeight) ?? { ascent: p.featureSize*.75, descent: p.featureSize*.2 };
     const boardingBaseline = pagePadding + edgeInk('BOARDING').ascent;
     const boardingBottom = boardingBaseline + edgeInk('BOARDING').descent + edgePadding;
-    const cargoBaseline = h-pagePadding-edgeInk('CARGO').descent;
-    const cargoTop = cargoBaseline-edgeInk('CARGO').ascent-edgePadding;
+    const cargoBaseline = h-pagePadding-edgeInk(cargo).descent;
+    const cargoTop = cargoBaseline-edgeInk(cargo).ascent-edgePadding;
     const charactersX = w-pagePadding-edgeInk('CHARACTER').descent;
     const charactersLeft = charactersX-edgeInk('CHARACTER').ascent-edgePadding;
     // Matching 45-degree chamfers on the exposed corners; bleed edges stay square.
@@ -503,11 +525,9 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
           railJunctions.push(`<g data-inner-junction="${direction === 1 ? 'down' : 'up'}"><path d="${junction}" fill="none" stroke="${pal.background}" stroke-width="${p.line+2*p.crossGap}" stroke-linecap="square"/><path d="${junction}" fill="none" stroke="${pal.light}" stroke-width="${p.line}"/></g>`);
         }
       }
-      const firstSlot = ship.sections[column].findIndex(ref => ref.kind === 'slot');
       ship.sections[column].forEach((ref, j) => {
-        const fittedSlot = source.fitting ? source.fitting === 'custom' && ref.kind === 'slot' && ref.selectedIndex != null : p.filled && j === firstSlot;
-        const sample = !source.ship && p.sample ? systemSamples(p.ship).find(s => s.id === p.sample)?.system : undefined;
-        const system = ref.kind === 'system' ? ref.system : (fittedSlot ? sample : undefined) || ref.options[ref.selectedIndex ?? 0];
+        const system = fittedOption(ref, j, ship.sections[column]);
+        const fittedSlot = ref.kind === 'slot' && !!system;
         const height = heights[j];
         const occupied = ref.kind === 'system' || (fittedSlot && !!system);
         // Empty and fitted slots now share continuous side bands.
@@ -589,7 +609,7 @@ export function renderConsole(d: Design, assets: Assets, measure: Measure, prefi
     parts.push(...bands, `<g mask="url(#${prefix}-console-rails)">${continuousRails.join('')}</g>`, ...quartersParts, ...consoleChevrons, ...railJunctions);
     const cargoWidth = edgeLabelWidth*2.2;
     const cargoCenter = (frameLeft+geometry.offsets.core+frameRight)/2;
-    parts.push(`<g data-edge-band="cargo" data-label-width="${cargoWidth}">` + taperedBox(cargoCenter-cargoWidth/2, cargoTop, cargoWidth, h+b-cargoTop, 'top', organizerFill) + text(cargoCenter, cargoBaseline, 'CARGO', p.featureSize, true, onLight, 'middle') + '</g>');
+    parts.push(`<g data-edge-band="cargo" data-label-width="${cargoWidth}">` + taperedBox(cargoCenter-cargoWidth/2, cargoTop, cargoWidth, h+b-cargoTop, 'top', organizerFill) + text(cargoCenter, cargoBaseline, cargo, p.featureSize, true, onLight, 'middle') + '</g>');
     const characterCenter = (frameTop+frameBottom)/2;
     const characterHalfText = measure('CHARACTER', p.featureSize, true, cp.titleWeight)/2;
     // Keep each whole tab inside the frame, matching its clearance from the right rail.

@@ -7,7 +7,7 @@ player given their two chosen traits.
 
 Rules
 -----
-- Five traits: Trade, Military, Exploration, Science, Diplomacy.
+- Five traits: Trade, Military, Exploration, Science, Industry.
 - A player picks 2 of the 5  -> C(5,2) = 10 distinct combinations.
 - Each ship and each system has zero or more required traits.
 - An item is AVAILABLE for a given combo if it has no requirements OR at
@@ -29,14 +29,14 @@ from pathlib import Path
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
-TRAITS = ["Trade", "Military", "Exploration", "Science", "Diplomacy"]
+TRAITS = ["Trade", "Military", "Exploration", "Science", "Industry"]
 
 TRAIT_COLORS = {
     "Trade": "#e6b800",
     "Military": "#cc3333",
     "Exploration": "#33aa55",
     "Science": "#3377cc",
-    "Diplomacy": "#aa55cc",
+    "Industry": "#aa55cc",
 }
 
 DATA_FILE = Path(__file__).parent / "data.json"

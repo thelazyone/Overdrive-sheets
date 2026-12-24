@@ -1,3 +1,4 @@
+import {applyCrewReference,nextCode} from '../src/decks/model';
 import { renderCharter } from '../src/decks/charter/render';
 import { centeredPrintPage, charterPrintPage } from '../src/studio/svg-output';
 import { renderAlertTracker, trackerSize } from '../src/decks/alert-tracker';
@@ -25,7 +26,7 @@ assert.deepEqual(imagePlacement({ width: 1000, height: 1000 }, { width: 200, hei
 const offsetDoc = structuredClone(doc); offsetDoc.decks.vessel.cards[0].content.imageOffsetY = 750;
 assert.equal(documentSchema.parse(offsetDoc).decks.vessel.cards[0].content.imageOffsetY, 750);
 assert.deepEqual(documentSchema.parse(JSON.parse(JSON.stringify(doc))), doc);
-assert.equal(new Set(deckTypes.flatMap(type => doc.decks[type].cards.map(card => card.id))).size, 19);
+assert.equal(new Set(deckTypes.flatMap(type => doc.decks[type].cards.map(card => card.id))).size, 20);
 assert.equal(sheetGeometry(88, 63, 'a4', 5).capacity, 8);
 assert.equal(sheetGeometry(88, 63, 'letter', 5).capacity, 6);
 assert.equal(sheetGeometry(88, 63, 'letter', 3).capacity, 8);
@@ -65,7 +66,8 @@ assert.equal(documentSchema.safeParse(duplicate).success, false);
 assert.equal(documentSchema.safeParse({ ...doc, version: 2 }).success, false);
 doc.decks.character.cards[0].copies = 9;
 const result = renderSheets(doc, 'character', { icons: {}, css: '' }, (text, size) => text.length * size * 0.5, () => '');
-assert.equal(result.pages.length, 2);
+assert.equal(result.pages.length, 3);
+assert.ok(result.pages[2].includes('sheet-character-16-outline'));
 assert.equal((result.pages[0].match(/role="img"/g) || []).length, 0);
 assert.ok(result.pages[0].includes('sheet-character-7-outline'));
 assert.ok(result.pages[1].includes('sheet-character-8-outline'));
@@ -98,6 +100,20 @@ for (const mode of ['color', 'low-color', 'print'] as const) {
   assert.equal((result.svg.match(/data-image-frame=/g) || []).length, mode === 'color' ? 1 : 0);
   for (const removed of ['data-shield=', 'data-text-frame', 'data-text-bevel', 'data-frame-divider', 'data-rpa-logo']) assert.ok(!result.svg.includes(removed), removed);
   assert.ok(result.imageFrame && result.imageFrame.width > result.imageFrame.height);
+}
+// An unset illustration is different from an assigned image omitted by the print palette.
+for (const type of deckTypes) {
+  const draft = createDocument();
+  const item = createCard(type,draft.decks[type].style);
+  draft.decks[type].cards = [item];
+  const preview = () => renderSheets(draft,type,{icons:{},css:''},(t,s)=>t.length*s*.65,()=> '').pages[0];
+  for (const mode of ['color','print','low-color'] as const) {
+    draft.mode=mode;
+    item.artwork={kind:'none'};
+    assert.equal(preview().includes('[IMAGE TO COME]'),mode!=='low-color',type+' '+mode);
+    item.artwork={kind:'file',path:'linked.png'};
+    assert.ok(!preview().includes('[IMAGE TO COME]'));
+  }
 }
 const emptySquadrons = structuredClone(doc); emptySquadrons.decks.squadron.cards = [];
 assert.equal(documentSchema.parse(emptySquadrons).decks.squadron.cards.length, 0);
@@ -155,10 +171,15 @@ for (const bleed of [3,5] as const) {
 }
 
 const reference=createDocument(); reference.mode='print';
-assert.deepEqual(reference.decks.character.cards.map(c=>c.content.title.toUpperCase()),['GUILD ATTACHÉ','COMMS OFFICER','ARTILLERY EXPERT','QUARTERMASTER','MACHINIST','MEDIC','MECHANIC','REACTOR SPECIALIST']);
+assert.deepEqual(reference.decks.character.cards.map(c=>c.content.title.toUpperCase()),['GUILD ATTACHÉ','COMMS SPECIALIST','ARTILLERY EXPERT','QUARTERMASTER','MACHINIST','MEDIC','MECHANIC','REACTOR SPECIALIST','GUNNER']);
 assert.ok(reference.decks.character.cards.every(c=>c.artwork.kind==='none'));
 const referencePages=renderSheets(reference,'character',{icons:{},css:''},(text,size)=>text.length*size*.5,()=> '');
-assert.equal(referencePages.pages.length,1);
+assert.equal(referencePages.pages.length,2);
+const before=reference.decks.character.cards.map(c=>c.id);
+applyCrewReference(reference.decks.character);
+assert.deepEqual(reference.decks.character.cards.map(c=>c.id),before);
+assert.equal(nextCode('overdrive',reference.decks.overdrive.cards),'OVDR_02');
+assert.deepEqual(reference.decks.character.cards.at(-1)?.content.traits,['Military','Exploration']);
 assert.equal((referencePages.pages[0].match(/data-frame-divider="true"/g)||[]).length,8);
 assert.equal((referencePages.pages[0].match(/data-medic-slot="true"/g)||[]).length,1);
 assert.deepEqual(referencePages.warnings,[]);
@@ -217,6 +238,11 @@ for (const mode of ['print','color','low-color'] as const) {
   assert.ok(svg.includes('href="signature"'));
   assert.ok(svg.includes(`filter="url(#rpa-signature-${mode})"`));
   assert.match(svg,/width="148mm" height="210mm"/);
+  const header = renderCharter(charterDoc, {icons,css:''}, {rpa:'logo',signature:'',stakeholders:['a']}, (text,size)=>text.length*size*.55, 'header');
+  assert.match(header, /OUTER SYSTEM RESOURCE SALVAGE CHARTER/);
+  assert.match(header, />INDUSTRY</);
+  assert.match(header, /THE RESPONDENT SHALL SELF-DECLARE/);
+  assert.doesNotMatch(header, /SCN_C|CHARTER UPGRADES|TRANSFER PROHIBITED|DIPLOMACY/);
   const a4 = charterPrintPage(svg);
   assert.match(a4,/width="210mm" height="297mm" viewBox="0 0 210 297"/);
   assert.ok(a4.includes('x="31" y="43.5" width="148" height="210" viewBox="0 0 1480 2100"'));

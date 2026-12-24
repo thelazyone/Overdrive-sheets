@@ -9,7 +9,7 @@ import { createMeasure } from '../studio/measure';
 import { boldShortcut } from '../studio/text-editing';
 import { prepareArtwork } from '../studio/image-geometry';
 import { traits, showsArtwork, type Design } from '../studio/model';
-import { syncSquadronArtwork, applyCrewReference, cardDesign, cleanStyle, createCard, createDocument, deckNames, deckTypes, documentSchema, type Card, type DeckDocument, type DeckType } from './model';
+import { syncSquadronArtwork, nextCode, applyCrewReference, cardDesign, cleanStyle, createCard, createDocument, deckNames, deckTypes, documentSchema, type Card, type DeckDocument, type DeckType } from './model';
 import { ImagePositioner } from './ImagePositioner';
 import { renderSheets } from './sheets';
 import { renderCard } from '../studio/render';
@@ -212,7 +212,7 @@ export function DeckApp() {
     const snapshot = renderDocument();
     const design = cardDesign(type(), snapshot.decks[type()].style, card, showsArtwork(type(), snapshot.mode) ? resolveArtwork(card) : '');
     design.mode = snapshot.mode;
-    return renderCard(design, assets()!, measure, 'selected-card');
+    return renderCard(design, assets()!, measure, 'selected-card', false, card.artwork.kind === 'none');
   });
   const previewZoom = () => previewMode() === 'sheet' ? sheetZoom() : cardZoom();
   const selectedImageMissing = () => showsArtwork(type(), doc().mode) && selectedCard()?.artwork.kind === 'file' && !resolveArtwork(selectedCard()!);
@@ -309,7 +309,7 @@ export function DeckApp() {
     <Show when={!standalone()}>
     <Show when={tab() === 'style'} fallback={<div class="deck-workspace">
       <aside class="deck-sidebar">
-        <div class="deck-card-actions"><Show when={type() === 'character'}><button onClick={() => { update(next => { applyCrewReference(next.decks.character); next.mode='print'; }); setExpanded(undefined); setSelected(undefined); }}>Load crew reference cards</button></Show><button onClick={() => { const card = createCard(type(), deck().style); card.content.title = 'NEW CARD'; if (type() === 'squadron' && deck().cards[0]) card.artwork = structuredClone(deck().cards[0].artwork); update(next => next.decks[type()].cards.push(card)); setExpanded(card.id); }}>New card</button><Show when={undoDelete()}><button onClick={() => { const undo = undoDelete()!; update(next => next.decks[undo.type].cards.splice(undo.index, 0, undo.card)); setUndoDelete(undefined); }}>Undo delete</button></Show></div>
+        <div class="deck-card-actions"><Show when={type() === 'character'}><button onClick={() => { update(next => { applyCrewReference(next.decks.character); next.mode='print'; }); setExpanded(undefined); setSelected(undefined); }}>Load crew reference cards</button></Show><button onClick={() => { const card = createCard(type(), deck().style); card.content.title = 'NEW CARD'; card.content.code=nextCode(type(),deck().cards); if (type() === 'squadron' && deck().cards[0]) card.artwork = structuredClone(deck().cards[0].artwork); update(next => next.decks[type()].cards.push(card)); setExpanded(card.id); }}>New card</button><Show when={undoDelete()}><button onClick={() => { const undo = undoDelete()!; update(next => next.decks[undo.type].cards.splice(undo.index, 0, undo.card)); setUndoDelete(undefined); }}>Undo delete</button></Show></div>
         <For each={deck().cards.map(card => card.id)}>{id => {
           const card = () => deck().cards.find(card => card.id === id)!;
           const artworkDesign = createMemo(() => {
@@ -319,7 +319,7 @@ export function DeckApp() {
           });
           return <article class="deck-card" classList={{ 'selected-card': selectedCard()?.id === id }}><div class="card-heading-row"><button class="card-heading" aria-expanded={expanded() === id} onClick={() => { setSelected(id); setExpanded(expanded() === id ? undefined : id); }}><span>{card().content.title || 'UNTITLED'}</span><small>×{card().copies}</small><span>{expanded() === id ? '−' : '+'}</span></button><div class="card-order"><button aria-label={`Move ${card().content.title || 'untitled card'} up`} title="Move up" disabled={deck().cards[0]?.id === id} onClick={() => moveCard(id, -1)}>↑</button><button aria-label={`Move ${card().content.title || 'untitled card'} down`} title="Move down" disabled={deck().cards[deck().cards.length - 1]?.id === id} onClick={() => moveCard(id, 1)}>↓</button></div></div>
             <Show when={expanded() === id}><div class="card-editor">
-              <div class="card-actions"><button onClick={() => { const copy = structuredClone(card()); copy.id = crypto.randomUUID(); copy.content.title += ' COPY'; update(next => { const cards = next.decks[type()].cards; cards.splice(cards.findIndex(c => c.id === id) + 1, 0, copy); }); setExpanded(copy.id); }}>Duplicate</button><button onClick={() => { const index = deck().cards.findIndex(c => c.id === id); setUndoDelete({ type: type(), index, card: structuredClone(card()) }); update(next => next.decks[type()].cards.splice(index, 1)); setExpanded(undefined); }}>Delete</button></div>
+              <div class="card-actions"><button onClick={() => { const copy = structuredClone(card()); copy.id = crypto.randomUUID(); copy.content.title += ' COPY'; copy.content.code=nextCode(type(),deck().cards); update(next => { const cards = next.decks[type()].cards; cards.splice(cards.findIndex(c => c.id === id) + 1, 0, copy); }); setExpanded(copy.id); }}>Duplicate</button><button onClick={() => { const index = deck().cards.findIndex(c => c.id === id); setUndoDelete({ type: type(), index, card: structuredClone(card()) }); update(next => next.decks[type()].cards.splice(index, 1)); setExpanded(undefined); }}>Delete</button></div>
               {field(card, 'title', 'Title')}{field(card, 'subtitle', type() === 'vessel' ? 'Size / category' : 'Category')}{field(card, 'code', 'ID')}
               <Show when={type() === 'character'}><label class="check"><input type="checkbox" checked={card().content.medBay} onChange={e => editContent(id, 'medBay', e.currentTarget.checked)}/>Med Bay slot</label><label class="check"><input type="checkbox" checked={card().content.officer} onChange={e => editContent(id, 'officer', e.currentTarget.checked)}/>Officer</label><Show when={card().content.officer}><label>Command<input type="number" min="0" max="99" value={card().content.command} onChange={e => editContent(id, 'command', Math.max(0, Math.min(99, Math.round(+e.currentTarget.value || 0))))}/></label></Show></Show>
               <Show when={type() === 'character'}><label class="check"><input type="checkbox" checked={card().content.tags.includes('hub')} onChange={e => editContent(id, 'tags', e.currentTarget.checked ? [...card().content.tags.filter(tag => tag !== 'hub'), 'hub'] : card().content.tags.filter(tag => tag !== 'hub'))}/>Hub</label></Show>

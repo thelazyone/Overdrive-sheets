@@ -1,4 +1,5 @@
 {
+  "cargoCapacity": 4,
   "name": "Unnamed Ship",
   "label": "Pirate Scoop",
   "presetId": "pirate_scoop",

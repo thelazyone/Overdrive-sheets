@@ -86,7 +86,7 @@ export default {
       "footer": "OVERDRIVE_V_0.8",
       "points": "3",
       "traits": [
-        "Diplomacy",
+        "Industry",
         "Military"
       ],
       "artwork": "",
@@ -121,7 +121,7 @@ export default {
       "subtitle": "OVERDRIVE",
       "heading": "APPROACH",
       "body": "Play this card at the beginning of a round if you have Alert 8 or more.\n\nIncrease your alert by 2; move one of your Capital Ships, and then end the Approach phase immediately.",
-      "code": "OVR_01",
+      "code": "OVDR_01",
       "footer": "OVERDRIVE_V_0.8",
       "points": "3",
       "traits": [

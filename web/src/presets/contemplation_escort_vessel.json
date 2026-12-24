@@ -1,4 +1,5 @@
 {
+  "cargoCapacity": 6,
   "name": "Unnamed Ship",
   "description": "Contemplation Class Escort Vessel",
   "label": "Contemplation Escort Vessel",
@@ -29,9 +30,16 @@
           {
             "kind": "generic",
             "name": "Ballistic Cannon",
-            "rules": "Profile pending designer authoring.",
+            "hull": true,
+            "life_support": true,
+            "rules": "",
             "weapon": true,
-            "areas": []
+            "areas": [
+              {
+                "shoot": { "damage": 6, "range": "1-4", "arc-start": 0, "arc-end": 4 },
+                "cost": { "energy": 2, "crew": 1 }
+              }
+            ]
           },
           {
             "kind": "generic",
@@ -149,24 +157,12 @@
           "life_support": true,
           "areas": [
             {
-              "description": "Scan Objective",
+              "description": "Scan one Object",
               "cost": {
                 "energy": 0,
                 "crew": 1
               },
               "name": ""
-            },
-            {
-              "name": "Bridge Guns",
-              "description": "",
-              "shoot": {
-                "damage": 2,
-                "range": "0-2"
-              },
-              "cost": {
-                "energy": 0,
-                "crew": 1
-              }
             }
           ],
           "weapon": false,
@@ -194,7 +190,7 @@
                 "arc-end": 8
               },
               "cost": {
-                "energy": 1,
+                "energy": 0,
                 "crew": 1
               }
             }
@@ -251,9 +247,16 @@
           {
             "kind": "generic",
             "name": "Ballistic Cannon",
-            "rules": "Profile pending designer authoring.",
+            "hull": true,
+            "life_support": true,
+            "rules": "",
             "weapon": true,
-            "areas": []
+            "areas": [
+              {
+                "shoot": { "damage": 6, "range": "1-4", "arc-start": 4, "arc-end": 8 },
+                "cost": { "energy": 2, "crew": 1 }
+              }
+            ]
           },
           {
             "kind": "generic",

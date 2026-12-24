@@ -34,7 +34,7 @@ export function renderSheets(doc: DeckDocument, type: DeckType, assets: Assets, 
       }
       const design = cardDesign(type, deck.style, card, showsArtwork(type, doc.mode) ? resolveArtwork(card) : '');
       design.mode = doc.mode;
-      const result = renderCard(design, exportAssets, measure, `sheet-${type}-${offset + index}`, true);
+      const result = renderCard(design, exportAssets, measure, `sheet-${type}-${offset + index}`, true, card.artwork.kind === 'none');
       result.warnings.forEach(warning => warnings.add(`${card.content.title || 'Untitled'}: ${warning}`));
       const unit = 1000 / Math.max(dim.width, dim.height), b = doc.bleed * unit;
       const inner = result.svg.slice(result.svg.indexOf('>') + 1, result.svg.lastIndexOf('</svg>'));

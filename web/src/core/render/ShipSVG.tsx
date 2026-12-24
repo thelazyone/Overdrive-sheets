@@ -1,7 +1,7 @@
 /** A5 console with a class-independent physical mask footprint. */
 import { createMemo, type JSX } from "solid-js";
 import { cssFont, FONT_EUROSTILE, FONT_TITILLIUM, SHEET_HEIGHT, SHEET_LABEL_SIZE, SHEET_WIDTH } from "./constants";
-import { placeholderTextForUnresolvedRef, resolveRef, type Ship, type System, type SystemRef } from "../schema";
+import { cargoLabel, placeholderTextForUnresolvedRef, resolveRef, type Ship, type System, type SystemRef } from "../schema";
 import { layoutSystem } from "./SystemSVG";
 import { FixedFeaturesSVG } from "./FixedFeaturesSVG";
 import { FEATURE_LAYOUT, LEFT_FEATURE_BAND_RIGHT, CHARACTERS_X, COLUMN_MARGIN, COLUMN_WIDTH, COLUMNS_START_X, COLUMN_TOP, COLUMN_BOTTOM, MODULAR_ENGINE_TILE_HEIGHT,
@@ -171,7 +171,7 @@ function ShipSVGInner(ship: Ship, responsive: boolean, mode: SheetMode, matchMod
     <text transform={`translate(${(CHARACTERS_X+35+SHEET_WIDTH)/2} 910) rotate(-90)`}
       text-anchor="middle" dominant-baseline="central" style={{font:labelFont}}>CHARACTERS</text>
     <path d={`M ${cargoLeft+30} 1675 H 2290 L 2320 1705 V ${SHEET_HEIGHT} H ${cargoLeft} V 1705 Z`} fill="#b8b8b8" />
-    <text x="1620" y="1723" text-anchor="middle" style={{font:labelFont}}>CARGO</text>
+    <text x="1620" y="1723" text-anchor="middle" style={{font:labelFont}}>{cargoLabel(ship, mode === "modular" ? () => null : resolveRef)}</text>
     <FixedFeaturesSVG ship={ship} />
     {(["left","core","right"] as const).map((column,i) =>
       <g transform={`translate(${COLUMNS_START_X+i*(COLUMN_WIDTH+COLUMN_MARGIN)} 0)`}>

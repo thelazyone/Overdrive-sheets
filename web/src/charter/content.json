@@ -14,7 +14,7 @@
       "traits": [
         "Trade",
         "Exploration",
-        "Diplomacy"
+        "Industry"
       ]
     },
     "preset:salvation_utility_vessel": {
@@ -70,7 +70,7 @@
       "note": "Combat profile and any future upgrade requirements await authoring.",
       "traits": [
         "Military",
-        "Diplomacy"
+        "Industry"
       ]
     },
     "hull:schooner": {
@@ -79,10 +79,10 @@
       "className": "Scrutiny",
       "defined": true,
       "upgrades": [],
-      "note": "Practical, non-offensive modular systems. Fixed point defence is excluded. Combat profile and unspecified system requirements await authoring.",
+      "note": "Two right-side Systems slots and forward Effectors. Fixed Point-Defense and Hull on the left, with Control Bridge, Secondary Fusor and Engine in the center.",
       "traits": [
         "Science",
-        "Diplomacy"
+        "Industry"
       ]
     },
     "hull:vigilance": {
@@ -557,7 +557,7 @@
     "preset:opulence_freighter/right/2/2": {
       "defined": true,
       "traits": [
-        "Diplomacy"
+        "Industry"
       ],
       "upgrades": [],
       "reputation": ""
@@ -629,6 +629,7 @@
           "Hull",
           "Cargo Storage",
           "Shield Generator",
+          "Barracks",
           "Torpedo System"
         ]
       }
@@ -641,6 +642,7 @@
         ],
         "options": [
           "Effector Array",
+          "Forcefield Generator",
           "Long Range Effectors",
           "Heavy Duty Effectors",
           "Industrial Effectors"
@@ -649,11 +651,12 @@
       {
         "name": "Systems",
         "locations": [
-          "Left Systems",
-          "Right Systems"
+          "Right Systems 1",
+          "Right Systems 2"
         ],
         "options": [
-          "Resources Scanner",
+          "Resource Scanner",
+          "Field Extender",
           "Shield Extension",
           "Forcefield Generator",
           "Sensor Array"
@@ -662,7 +665,8 @@
     ]
   },
   "requirementLinks": {
-    "hull:schooner/systems/resources_scanner": "hull:hierarchy_gunship/sensors/resources_scanner",
+    "hull:schooner/systems/resource_scanner": "hull:hierarchy_gunship/sensors/resources_scanner",
+    "hull:schooner/effectors/forcefield_generator": "preset:providence_salvager/core/1/2",
     "hull:schooner/systems/shield_extension": "hull:hierarchy_gunship/sensors/shield_extension",
     "hull:schooner/systems/forcefield_generator": "preset:providence_salvager/core/1/2",
     "preset:opulence_freighter/right/0/1": "preset:opulence_freighter/left/1/1",
