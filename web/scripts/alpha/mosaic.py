@@ -29,7 +29,7 @@ def build_mosaic(*, lightweight=True):
             page.insert_text((x,y),s,fontsize=size,fontname=font,color=colour)
 
         label(EDGE,53,'OVERDRIVE',34,GOLD)
-        label(EDGE+308,53,'0.8F   /   PRINT PROOFS',18)
+        label(EDGE+308,53,'0.8.3_ALPHA',18)
         count = 0
         left = EDGE
         bookmarks = []

@@ -65,23 +65,28 @@ export async function profileReview(charactersOnly=false){
 function page(i:number,content:string,land=true){
   const [w,h]=land?[297,210]:[210,297];
   const fleet=fleets[pack];
-  const title=fleet?pack.toUpperCase()+' FLEET':pack==='Missions'?'MISSION KIT':'OVERDRIVE CARDS';
-  const header=text(7,8,title+'    /    SHEET '+i+' OF '+(fleet?4:3)+(fleet&&i===3?'    /    '+fleet.traits.join(' + ').toUpperCase():''),2.15)
-    +text(w-7,8,'OVERDRIVE    0.8F    /    PROOF    +    PRINT AT 100%',1.85,'#444','end');
+  const title=fleet?pack.toUpperCase()+' FLEET':pack==='Missions'?'COMMON TOKENS AND TERRAIN':'OVERDRIVE CARDS';
+  const edge=fleet?14:pack==='Missions'&&land?26:14;
+  const caption=text(edge,0,title+' (SHEET '+i+' OF '+(fleet?4:3)+')',2.15)
+    +text(291-edge,0,'OVERDRIVE 0.8.3_ALPHA',1.95,'#444','end');
+  // Keep the caption in the side gutter on 8-up sheets, outside the bleed.
+  const header=land?group(0,fleet?13:18,caption):group(11.5,291,caption,-90);
   return `<section><svg class="${land?'land':''}" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">${header}${content}</svg></section>`;
 }
+const bleed=2;
 function marks(w:number,h:number){
   let d='';
+  const gap=.35,length=bleed-gap-.2;
   for(const x of [0,w])for(const y of [0,h]){
     const a=x?-1:1,b=y?-1:1;
-    d+='M'+(x-.6*a)+' '+y+'h'+(-2.15*a)+'M'+x+' '+(y-.6*b)+'v'+(-2.15*b);
+    d+='M'+(x-gap*a)+' '+y+'h'+(-length*a)+'M'+x+' '+(y-gap*b)+'v'+(-length*b);
   }
   return `<path d="${d}" stroke="#111" stroke-width=".32"/><path d="${d}" stroke="white" stroke-width=".14"/>`;
 }
 function trimmed(svg:string,w:number,h:number){
   const id='trim'+serial++;
   const content=nested(svg).replace('<svg ',`<svg x="-5" y="-5" `);
-  return `<clipPath id="${id}">${rect(-3,-3,w+6,h+6,'white')}</clipPath><g clip-path="url(#${id})">${content}</g>`+marks(w,h);
+  return `<clipPath id="${id}">${rect(-bleed,-bleed,w+2*bleed,h+2*bleed,'white')}</clipPath><g clip-path="url(#${id})">${content}</g>`+marks(w,h);
 }
 function cross(x:number,y:number,r=3.15){
   const d=`M${-r} ${-r}L${r} ${r}M${-r} ${r}L${r} ${-r}`;
@@ -131,7 +136,8 @@ function card(kind:DeckType,name:string,item?:Card){
 }
 function cards(i:number,items:string[]){
   if(items.length>8)throw Error('Card sheet overflow');
-  return page(i,items.map((s,k)=>group(14+94*(k%2),14+69*Math.floor(k/2),s)).join(''),false);
+  const dx=88+2*bleed,dy=63+2*bleed;
+  return page(i,items.map((s,k)=>group(105-dx+bleed+dx*(k%2),145.5-2*dy+bleed+dy*Math.floor(k/2),s)).join(''),false);
 }
 function fittedHull([key,name,id,choices]:Hull, saved?:unknown){
   const s=parseShipDocument(saved??PRESETS.find(p=>p.id===id)!.data);
@@ -264,7 +270,7 @@ function review(){
   }).join('');
 }
 function fleetPages(){
-  const f=fleets[pack], [first,second]=f.ships.map(ship);
+  const f=fleets[pack], [first,second]=f.ships.map(h=>ship(h));
   const crew=first.crew+second.crew+Number(f.characters.includes('Quartermaster'));
   const energy=first.energy+second.energy;
   // Stock pending consoles at the largest known Quarters and Reactor in
@@ -276,19 +282,43 @@ function fleetPages(){
   const ne=Math.max(12,energy+pendingEnergy+2+2);
   if(pendingCrew||pendingEnergy)notes.push('Provisional print allowance: '+pendingCrew+' Crew, '+pendingEnergy+' Energy for pending stats.');
   notes.push('Supply '+nc+' Crew, '+ne+' Energy, 12 trackers, 24 Damage. Counts include spares.');
-  let one=group(9,14,first.svg)+piece(...cap(f.ships[0]),222.3,11,69.5,154,pack==='Beta')
-    +group(6,168,nested(renderAlertTracker(doc,assets,measure)));
-  let two=group(9,14,second.svg)+piece(...cap(f.ships[1]),223,11,67,72);
-  f.platforms.forEach((key,i)=>two+=piece(key,key+' platform',223,84+i*41,67,40));
-  if(f.platforms.length===1)two+=piece(pack[0].toLowerCase()+'2',pack+'–2',222,125,69,40);
-  two+=group(9,171,counters(nc,ne));
+  // Center the actual component bounds 3 mm toward the feed edge.
+  // The Barge's outer border can meet the bleed, freeing the gutter at the page edge.
+  const gamma=pack==='Gamma';
+  const squad=(n:number,x:number,y:number,w:number,h:number,rotate=false)=>
+    piece(pack[0].toLowerCase()+n,pack+'–'+n,x,y,w,h,rotate);
+  const strip=(width:number)=>{
+    const x=(291-width-1-210-2*bleed)/2;
+    return {x,width,board:x+width+1+bleed};
+  };
+  const a=strip(gamma?51.3:pack==='Beta'?59.7:42.2);
+  const firstWidth=pack==='Beta'?input.tokens[f.ships[0][0]].h:a.width;
+  const firstX=pack==='Beta'?a.board-bleed-firstWidth:a.x;
+  const b=strip(gamma?53.2:pack==='Beta'?43.4:51);
+  const one=group(a.board,17,first.svg)+group(a.board+15,168,nested(renderAlertTracker(doc,assets,measure)))
+    +(gamma?squad(1,a.x,23,a.width,82,true)+squad(2,a.x,106,a.width,82,true)
+      :piece(...cap(f.ships[0]),firstX,15,firstWidth,152,pack==='Beta'));
+  let two=group(b.board,18,second.svg);
+  if(gamma){
+    two+=piece(...cap(f.ships[1]),b.x,29,b.width,71);
+    f.platforms.forEach((key,i)=>two+=piece(key,key+' platform',b.x,101+i*41,b.width,40));
+  }else{
+    two+=squad(1,b.x,16,b.width,69,true)+squad(2,b.x,86,b.width,69,true)
+      +piece(f.platforms[0],f.platforms[0]+' platform',b.x,156,b.width,40);
+  }
+  const gridWidth=Math.ceil((nc+ne+36)/3)*8;
+  two+=group(b.board+105-gridWidth/2,171,counters(nc,ne));
   if(new Set(f.traits).size!==2)throw Error('Choose two different Fleet traits');
   const deck=[...f.traits.flatMap(t=>byTrait(t)),...byTrait()];
   if(deck.length!==8)throw Error('Expected eight Overdrive cards');
   notes.push(f.traits.join(' + ')+' and two Generic cards');
   const extras=[...f.characters.map(n=>card('character',n)),...f.vessels.map(n=>card('vessel',n))];
   for(const platform of f.platforms)extras.push(card('vessel',platform+' platform'));
-  for(let n=1;n<=f.platforms.length;n++)extras.push(piece(pack[0].toLowerCase()+n,pack+'–'+n,0,0,88,63));
+  // The Salvager is wider than the safe column. Reserve the bottom right
+  // two cells for it, with the remaining six cards in the other cells.
+  if(gamma){
+    extras.splice(5,0,piece(...cap(f.ships[0]),0,0,88,126+2*bleed));
+  }else extras.push(group(79.5,0,piece(...cap(f.ships[1]),0,0,63,71),90));
   return page(1,one)+page(2,two)+cards(3,deck.map(c=>card('overdrive',c.content.title,c)))+cards(4,extras);
 }
 function cap(h:Hull):[string,string]{return [h[0],h[1]]}
@@ -329,20 +359,20 @@ function techTurret(){
     text(15,20.2,'TURRET',3.3,print,'middle');
 }
 async function missions(){
-  let one=piece('asteroid_field','Asteroid Field',8,12,120,128.1)+piece('ring_mine','Ring Mine',135,12,129,129)
-    +group(9,148,nested(renderAlertTracker(doc,assets,measure)));
-  for(let i=0;i<3;i++)one+=group(193+32*i,148,marker('target_0'+(i+1),'TARGET 0'+(i+1),30,30));
-  let two=group(12,12,techOutpost())
-    +group(120,12,marker('liner','DRIFTING LINER',60,30))
-    +group(180,12,marker('distress','SHIP IN DISTRESS',60,30));
-  for(let i=0;i<2;i++)two+=group(120+60*i,47,marker('stash_0'+(i+1),'CARGO STASH 0'+(i+1),60,30));
-  for(let i=0;i<3;i++)two+=group(12+35*i,117,techTurret());
-  for(let i=0;i<6;i++)two+=group(265+20*(i%2),12+35*Math.floor(i/2),marker('incursor_0'+(i%4+1),'TECH INCURSOR 0'+(i+1),30,20),90);
-  for(let i=0;i<4;i++)two+=group(120+30*i,82,marker('comm_station_0'+(i+1),'COMM STATION 0'+(i+1),30,50))
-    +group(120+20*i,137,marker('patrol_0'+(i+1),'PATROL CRAFT 0'+(i+1),20,30))
-    +group(205+20*i,137,marker('debris','DEBRIS 0'+(i+1),20,20));
+  let one=piece('asteroid_field','Asteroid Field',26.5,21,107,107)+piece('ring_mine','Ring Mine',135.5,21,129,129)
+    +group(55.5,162,nested(renderAlertTracker(doc,assets,measure)));
+  for(let i=0;i<3;i++)one+=group(35+30*i,130,marker('target_0'+(i+1),'TARGET 0'+(i+1),30,30));
+  let two=techOutpost()
+    +group(102,0,marker('liner','DRIFTING LINER',60,30))
+    +group(162,0,marker('distress','SHIP IN DISTRESS',60,30));
+  for(let i=0;i<2;i++)two+=group(102+60*i,32,marker('stash_0'+(i+1),'CARGO STASH 0'+(i+1),60,30));
+  for(let i=0;i<3;i++)two+=group(5+30*i,102,techTurret());
+  for(let i=0;i<6;i++)two+=group(5+30*(i%3),134+20*Math.floor(i/3),marker('incursor_0'+(i%4+1),'TECH INCURSOR 0'+(i+1),30,20));
+  for(let i=0;i<4;i++)two+=group(102+30*i,64,marker('comm_station_0'+(i+1),'COMM STATION 0'+(i+1),30,50))
+    +group(122+20*i,116,marker('patrol_0'+(i+1),'PATROL CRAFT 0'+(i+1),20,30))
+    +group(122+20*i,148,marker('debris','DEBRIS 0'+(i+1),20,20));
   const refs=['Asteroid Field','Ship Debris','Tech Incursor','Drifting Liner','Cargo Stash','Ship in Distress','Patrol Craft'].map(n=>card('objective',n));
-  return page(1,one)+page(2,two)+cards(3,[...refs,await sharedCounters()]);
+  return page(1,one)+page(2,group(34.5,21,two))+cards(3,[...refs,await sharedCounters()]);
 }
 export async function render(name:string,mode:'color'|'print'){
   pack=name; doc.mode=mode; mono=mode==='print';
