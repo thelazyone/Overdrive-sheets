@@ -182,11 +182,24 @@ cython_debug/
 # PyPI configuration file
 .pypirc
 
-# Local card previews and user artwork snapshots
+# Print exports, compiled book, and local preview captures
+/output/
 /web/tmp/
-/tmp/alpha-lib/
-/tmp/alpha-print/
-/output/alpha-08F/
+/web/book-dist/
+/charter-preview.png
+/web/layout-preview.png
+/web/layout-controls-preview.png
+*.tsbuildinfo
 
-# Historical book source inspection intermediates (active project: ../overdrive-book)
-/tmp/pdfs/book-source/
+# Keep the legacy generators and their required icon inputs.
+/tmp/*
+!/tmp/overdrive-cards/
+/tmp/overdrive-cards/*
+!/tmp/overdrive-cards/prepare-overdrive-cards.ts
+!/tmp/overdrive-cards/prepare-more-overdrive.ts
+!/tmp/pdfs/
+/tmp/pdfs/*
+!/tmp/pdfs/build-opulence-manual.py
+!/tmp/pdfs/black_electric_icon.png
+!/tmp/pdfs/black_hull_icon.png
+!/tmp/pdfs/black_life_support_icon.png
