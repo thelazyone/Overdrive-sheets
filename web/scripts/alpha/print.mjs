@@ -44,13 +44,14 @@ try{
     }
   }else{
   await evaluate('AlphaPrint.init('+readFileSync(work('input.json'),'utf8')+')');
-  if(process.argv.includes('--ships')){
+  const wide=process.argv.includes('--ships-wide');
+  if(wide||process.argv.includes('--ships')){
     for(const mode of ['color','print']){
-      const {width,height,notes}=await evaluate('AlphaPrint.shipReview("'+mode+'")');
+      const {width,height,notes}=await evaluate('AlphaPrint.shipReview("'+mode+'",'+wide+')');
       console.log(mode,notes.join('\n'));
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       const {data}=await send('Page.captureScreenshot',{format:'png'});
-      writeFileSync(resolve('../output/alpha-08F/Ships-'+mode+'.png'),Buffer.from(data,'base64'));
+      writeFileSync(resolve('../output/alpha-08F/Ships-'+(wide?'3x2-':'')+mode+'.png'),Buffer.from(data,'base64'));
     }
   }else if(process.argv.includes('--profiles')){
     for(const name of ['Profile','Character']){

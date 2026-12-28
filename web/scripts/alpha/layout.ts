@@ -160,17 +160,18 @@ function fittedHull([key,name,id,choices]:Hull, saved?:unknown){
   }
   return {s,crew,energy:s.reactor.circles,systems};
 }
-export async function shipReview(mode:'color'|'print'){
+export async function shipReview(mode:'color'|'print',wide=false){
   doc.mode=mode;
   serial=0;
   notes=[];
   const rows=Object.entries(fleets).map(([name,fleet],i)=>{
     const accent=mode==='color'?'#ffbf00':'#222';
     const label=text(6,7.5,'FLEET '+name.toUpperCase(),4,accent);
-    const traits=text(431,7.5,fleet.traits.join('  /  ').toUpperCase(),3.2,mode==='color'?'#eee':'#444','end');
+    const traits=text(wide?216:431,7.5,fleet.traits.join('  /  ').toUpperCase(),3.2,mode==='color'?'#eee':'#444','end');
+    if(wide)return group(i*215,3,label+traits+fleet.ships.map((h,j)=>group(6,11+j*153,ship(h,true).svg)).join(''));
     return group(0,3+i*163,label+traits+fleet.ships.map((h,j)=>group(6+j*215,11,ship(h,true).svg)).join(''));
   });
-  const width=4370,height=10*(6+rows.length*163);
+  const width=wide?10*(7+rows.length*215):4370,height=wide?3210:10*(6+rows.length*163);
   document.body.innerHTML='<svg width="'+width+'" height="'+height+'" viewBox="0 0 '+width/10+' '+height/10+'" style="display:block;background:'+(mode==='color'?'#222629':'#dedede')+'">'+rows.join('')+'</svg>';
   await document.fonts.ready;
   await Promise.all([...document.querySelectorAll('image')].map(el=>{const img=new Image();img.src=el.href.baseVal;return img.decode();}));
